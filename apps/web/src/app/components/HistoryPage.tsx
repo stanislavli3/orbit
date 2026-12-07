@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router';
-import { Search, FileText, Upload, Download, CheckCircle2, AlertCircle, Clock, MessageSquare, MoreVertical, Inbox } from 'lucide-react';
-import { TopBar } from './TopBar';
+import { Search, FileText, Upload, Download, MessageSquare, MoreVertical, Inbox, Loader2 } from 'lucide-react';
+import { Empty, PageHeader, Pill, type Tone } from './shell/kit';
 import { useApiClient } from '../../api/client';
 import type { HistoryEvent } from '../../api/types';
 
@@ -20,37 +20,19 @@ const typeLabels = {
   chat: 'New chat',
 };
 
-const statusConfig: Record<string, { icon: typeof CheckCircle2; color: string; bgColor: string; label: string }> = {
-  completed: {
-    icon: CheckCircle2,
-    color: 'text-[#8B7F73]',
-    bgColor: 'bg-[#F2EDE3]',
-    label: 'Completed',
-  },
-  processed: {
-    icon: CheckCircle2,
-    color: 'text-[#8B7F73]',
-    bgColor: 'bg-[#F2EDE3]',
-    label: 'Completed',
-  },
-  failed: {
-    icon: AlertCircle,
-    color: 'text-[#DC2626]',
-    bgColor: 'bg-[#FEF2F2]',
-    label: 'Failed',
-  },
-  processing: {
-    icon: Clock,
-    color: 'text-[#8B7F73]',
-    bgColor: 'bg-[#F2EDE3]',
-    label: 'Processing',
-  },
-  uploaded: {
-    icon: Clock,
-    color: 'text-[#8B7F73]',
-    bgColor: 'bg-[#F2EDE3]',
-    label: 'Uploaded',
-  },
+const statusConfig: Record<string, { tone: Tone; label: string }> = {
+  completed: { tone: 'positive', label: 'Completed' },
+  processed: { tone: 'positive', label: 'Completed' },
+  failed: { tone: 'negative', label: 'Failed' },
+  processing: { tone: 'brand', label: 'Processing' },
+  uploaded: { tone: 'neutral', label: 'Uploaded' },
+};
+
+const FILTER_LABEL: Record<ActivityFilter, string> = {
+  all: 'All activity',
+  upload: 'Uploads',
+  export: 'Exports',
+  chat: 'Chats',
 };
 
 function formatTimestamp(iso: string): string {
@@ -103,153 +85,137 @@ export function HistoryPage() {
   const periodLabel = period ? periodLabels[period] : null;
 
   return (
-    <div className="flex-1 flex flex-col h-full overflow-hidden">
-      <TopBar
+    <div className="flex-1 flex flex-col h-full overflow-hidden bg-canvas">
+      <PageHeader
+        eyebrow="Workspace"
         title="History"
-        subtitle="Track all file uploads, JSON exports, and chat sessions across your workspace."
+        subtitle="File uploads, JSON exports and chat sessions across your workspace."
       />
 
       <div className="flex-1 overflow-auto">
-        <div className="max-w-[1400px] mx-auto px-8 py-8">
-          {/* Filters and Search */}
-          <div className="flex items-center justify-between mb-6">
+        <div className="max-w-[1400px] mx-auto px-8 py-6">
+          {/* Filters and search */}
+          <div className="flex items-center justify-between gap-4 mb-4">
             <div className="flex items-center gap-3">
-              <div className="flex items-center gap-2">
+              <div className="inline-flex items-center p-0.5 bg-fill border border-line rounded-md">
                 {(['all', 'upload', 'export', 'chat'] as ActivityFilter[]).map((f) => (
                   <button
                     key={f}
                     onClick={() => setActivityFilter(f)}
-                    className={`px-3 py-2 text-sm rounded-lg transition-colors ${
+                    aria-pressed={activityFilter === f}
+                    className={`h-7 px-2.5 text-[12.5px] rounded-[4px] transition-colors ${
                       activityFilter === f
-                        ? 'text-[#2B2824] bg-[#E8E0D3]'
-                        : 'text-[#8B7F73] hover:text-[#2B2824] hover:bg-[#F2EDE3]'
+                        ? 'bg-surface text-ink shadow-xs ring-1 ring-line'
+                        : 'text-ink-3 hover:text-ink'
                     }`}
                   >
-                    {f === 'all' ? 'All activity' : f === 'upload' ? 'Uploads' : f === 'export' ? 'Exports' : 'Chats'}
+                    {FILTER_LABEL[f]}
                   </button>
                 ))}
               </div>
 
-              {periodLabel && (
-                <span className="text-xs text-[#8B7F73] bg-[#F2EDE3] border border-[#E8E0D3] px-2.5 py-1 rounded-full">
-                  {periodLabel}
-                </span>
-              )}
+              {periodLabel && <Pill tone="brand">{periodLabel}</Pill>}
             </div>
 
             <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#8B7F73]" />
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-ink-4" />
               <input
                 type="text"
                 placeholder="Search history"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="w-64 pl-9 pr-4 py-2 bg-white border border-[#E8E0D3] rounded-lg text-sm placeholder:text-[#8B7F73] focus:outline-none focus:border-[#2B2824] transition-colors"
+                className="w-64 h-8 pl-8 pr-3 bg-surface border border-line rounded-md text-[13px] text-ink placeholder:text-ink-4 hover:border-line-strong focus:outline-none focus:border-brand focus:ring-2 focus:ring-brand/15 transition-colors"
               />
             </div>
           </div>
 
-          {/* History List */}
-          <div className="bg-white border border-[#E8E0D3] rounded-xl overflow-hidden">
-            {/* Table Header */}
-            <div className="grid grid-cols-12 gap-4 px-6 py-3 border-b border-[#E8E0D3] bg-[#FFFCF7]">
-              <div className="col-span-5">
-                <span className="text-[#8B7F73] text-[12px] font-medium uppercase tracking-wide">Activity</span>
-              </div>
-              <div className="col-span-2">
-                <span className="text-[#8B7F73] text-[12px] font-medium uppercase tracking-wide">Project</span>
-              </div>
-              <div className="col-span-2">
-                <span className="text-[#8B7F73] text-[12px] font-medium uppercase tracking-wide">Status</span>
-              </div>
-              <div className="col-span-2">
-                <span className="text-[#8B7F73] text-[12px] font-medium uppercase tracking-wide">Type</span>
-              </div>
-              <div className="col-span-1 flex justify-end">
-                <span className="text-[#8B7F73] text-[12px] font-medium uppercase tracking-wide">Actions</span>
-              </div>
-            </div>
+          {/* History table */}
+          <div className="bg-surface border border-line rounded-lg shadow-xs overflow-hidden">
+            <table className="w-full text-[13px] table-fixed">
+              <thead>
+                <tr className="bg-canvas h-8 text-left">
+                  <th className="eyebrow font-medium px-4 w-[44%]">Activity</th>
+                  <th className="eyebrow font-medium px-3 w-[18%]">Project</th>
+                  <th className="eyebrow font-medium px-3 w-[13%]">Status</th>
+                  <th className="eyebrow font-medium px-3 w-[15%]">Type</th>
+                  <th className="eyebrow font-medium px-4 w-[10%] text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {isLoading && (
+                  <tr className="border-t border-line">
+                    <td colSpan={5} className="py-12">
+                      <div className="flex items-center justify-center gap-2 text-ink-3 text-[12.5px]">
+                        <Loader2 className="size-3.5 animate-spin" />
+                        Loading
+                      </div>
+                    </td>
+                  </tr>
+                )}
 
-            {isLoading && (
-              <div className="flex items-center justify-center py-16 text-[#8B7F73] text-sm">
-                Loading...
-              </div>
-            )}
+                {isError && (
+                  <tr className="border-t border-line">
+                    <td colSpan={5} className="py-12 text-center text-negative text-[12.5px]">
+                      Failed to load history.
+                    </td>
+                  </tr>
+                )}
 
-            {isError && (
-              <div className="flex items-center justify-center py-16 text-[#DC2626] text-sm">
-                Failed to load history.
-              </div>
-            )}
+                {!isLoading && !isError && filtered.length === 0 && (
+                  <tr className="border-t border-line">
+                    <td colSpan={5}>
+                      <Empty icon={<Inbox className="size-4" />} title="No activity found" body="Uploads, exports and chats will show up here." />
+                    </td>
+                  </tr>
+                )}
 
-            {!isLoading && !isError && filtered.length === 0 && (
-              <div className="flex flex-col items-center justify-center py-16 gap-3">
-                <div className="w-10 h-10 bg-[#F2EDE3] rounded-lg flex items-center justify-center">
-                  <Inbox className="w-5 h-5 text-[#A89D91]" strokeWidth={1.5} />
-                </div>
-                <p className="text-[#8B7F73] text-sm">No activity found</p>
-              </div>
-            )}
+                {!isLoading && !isError && filtered.map((item) => {
+                  const TypeIcon = typeIcons[item.type] ?? FileText;
+                  const statusKey = item.status in statusConfig ? item.status : 'completed';
+                  const sc = statusConfig[statusKey];
 
-            {!isLoading && !isError && filtered.map((item) => {
-              const TypeIcon = typeIcons[item.type] ?? FileText;
-              const statusKey = item.status in statusConfig ? item.status : 'completed';
-              const sc = statusConfig[statusKey];
-              const StatusIcon = sc.icon;
-
-              return (
-                <div
-                  key={item.id}
-                  className="grid grid-cols-12 gap-4 px-6 py-4 border-b border-[#E8E0D3] last:border-b-0 hover:bg-[#FFFCF7] transition-colors group"
-                >
-                  {/* Activity */}
-                  <div className="col-span-5 flex items-center gap-3">
-                    <div className="w-9 h-9 bg-[#F2EDE3] rounded-lg flex items-center justify-center flex-shrink-0">
-                      <TypeIcon className="w-[18px] h-[18px] text-[#8B7F73]" strokeWidth={1.5} />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-[#2B2824] text-sm mb-0.5">{item.title}</p>
-                      <p className="text-[#8B7F73] text-[12px] truncate">
-                        {item.detail} · {formatTimestamp(item.created_at)}
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Project */}
-                  <div className="col-span-2 flex items-center">
-                    <span className="text-[#2B2824] text-sm truncate">{item.project}</span>
-                  </div>
-
-                  {/* Status */}
-                  <div className="col-span-2 flex items-center">
-                    <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium ${sc.bgColor} ${sc.color}`}>
-                      <StatusIcon className="w-3 h-3" strokeWidth={2} />
-                      {sc.label}
-                    </span>
-                  </div>
-
-                  {/* Type */}
-                  <div className="col-span-2 flex items-center">
-                    <span className="text-[#8B7F73] text-sm">{typeLabels[item.type]}</span>
-                  </div>
-
-                  {/* Actions */}
-                  <div className="col-span-1 flex items-center justify-end">
-                    <button className="w-8 h-8 flex items-center justify-center hover:bg-[#E8E0D3] rounded-lg transition-colors opacity-0 group-hover:opacity-100">
-                      <MoreVertical className="w-4 h-4 text-[#8B7F73]" />
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
+                  return (
+                    <tr key={item.id} className="h-11 border-t border-line hover:bg-canvas transition-colors group">
+                      <td className="px-4">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="size-7 bg-fill border border-line rounded-md flex items-center justify-center shrink-0">
+                            <TypeIcon className="size-3.5 text-ink-3" strokeWidth={1.75} />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-ink text-[13px] truncate leading-tight">{item.title}</p>
+                            <p className="text-ink-4 text-[11.5px] truncate mt-0.5">
+                              {item.detail} · <span className="num">{formatTimestamp(item.created_at)}</span>
+                            </p>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-3">
+                        <span className="text-ink-2 truncate block">{item.project}</span>
+                      </td>
+                      <td className="px-3">
+                        <Pill tone={sc.tone} dot>{sc.label}</Pill>
+                      </td>
+                      <td className="px-3">
+                        <span className="text-ink-3 text-[12.5px]">{typeLabels[item.type]}</span>
+                      </td>
+                      <td className="px-4">
+                        <div className="flex justify-end">
+                          <button className="size-7 flex items-center justify-center hover:bg-fill rounded-md transition-colors opacity-0 group-hover:opacity-100">
+                            <MoreVertical className="size-3.5 text-ink-3" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
 
           {!isLoading && !isError && filtered.length > 0 && (
-            <div className="mt-6">
-              <p className="text-[#8B7F73] text-sm">
-                Showing {filtered.length} {filtered.length === 1 ? 'activity' : 'activities'}
-              </p>
-            </div>
+            <p className="mt-3 text-ink-4 text-[12px] num">
+              Showing {filtered.length} {filtered.length === 1 ? 'activity' : 'activities'}
+            </p>
           )}
         </div>
       </div>

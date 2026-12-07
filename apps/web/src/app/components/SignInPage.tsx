@@ -1,13 +1,27 @@
 import { useState } from 'react';
 import { useSignIn } from '@clerk/clerk-react';
+import { Loader2 } from 'lucide-react';
+import { RangeBar, money } from './shell/kit';
 
-function OrbitLogo() {
+function OrbitMark({ size = 'md' }: { size?: 'md' | 'lg' }) {
+  const box = size === 'lg' ? 'size-9 rounded-lg' : 'size-7 rounded-md';
+  const icon = size === 'lg' ? 'size-5' : 'size-4';
   return (
-    <div className="w-9 h-9 bg-[#2B2824] rounded-lg flex items-center justify-center shrink-0">
-      <span className="text-white text-sm font-bold tracking-tight">O</span>
+    <div className={`${box} bg-ink flex items-center justify-center shrink-0`}>
+      <svg viewBox="0 0 16 16" className={icon} aria-hidden="true">
+        <circle cx="8" cy="8" r="5.25" fill="none" stroke="white" strokeWidth="1.6" />
+        <circle cx="12.4" cy="4.2" r="1.9" fill="var(--brand)" stroke="var(--ink)" strokeWidth="0.8" />
+      </svg>
     </div>
   );
 }
+
+/* Static illustration of the product's core view. Labelled as sample data. */
+const SAMPLE = [
+  { part: 'ORB-1042', name: 'Bracket, 6061-T6, anodized', low: 14.2, likely: 16.8, high: 19.9, quote: 18.4 },
+  { part: 'ORB-2210', name: 'Housing, cast A380', low: 41.0, likely: 46.5, high: 53.0, quote: 61.2 },
+  { part: 'ORB-0318', name: 'Shaft, 303 SS, turned', low: 7.1, likely: 8.3, high: 9.6, quote: 8.0 },
+];
 
 function GoogleIcon() {
   return (
@@ -51,118 +65,107 @@ export function SignInPage() {
   };
 
   return (
-    <div className="w-full h-screen flex bg-[#FAF7F2]">
-      {/* Left panel — branding / decorative */}
-      <div className="hidden lg:flex lg:w-[52%] bg-[#2B2824] flex-col justify-between p-12 relative overflow-hidden">
-        {/* Subtle grid pattern */}
-        <div
-          className="absolute inset-0 opacity-[0.04]"
-          style={{
-            backgroundImage:
-              'linear-gradient(#fff 1px, transparent 1px), linear-gradient(90deg, #fff 1px, transparent 1px)',
-            backgroundSize: '48px 48px',
-          }}
-        />
-
-        {/* Decorative circle blobs */}
-        <div className="absolute -bottom-32 -left-32 w-[480px] h-[480px] rounded-full bg-white opacity-[0.03]" />
-        <div className="absolute top-24 right-[-80px] w-[320px] h-[320px] rounded-full bg-white opacity-[0.03]" />
-
-        {/* Logo */}
-        <div className="relative z-10 flex items-center gap-3">
-          <div className="w-8 h-8 bg-white rounded-md flex items-center justify-center">
-            <span className="text-[#2B2824] text-sm font-bold tracking-tight">O</span>
-          </div>
-          <span className="text-white text-base font-semibold tracking-tight">Orbit</span>
+    <div className="w-full min-h-screen flex bg-canvas">
+      {/* Left: what Orbit is */}
+      <div className="hidden lg:flex lg:w-[54%] flex-col justify-between border-r border-line px-12 py-10">
+        <div className="flex items-center gap-2.5">
+          <OrbitMark />
+          <span className="text-[14px] font-semibold text-ink tracking-[-0.01em]">Orbit</span>
         </div>
 
-        {/* Center copy */}
-        <div className="relative z-10 space-y-6">
-          <div className="space-y-3">
-            <p className="text-[#8B7F73] text-xs uppercase tracking-widest font-medium">Engineering Intelligence</p>
-            <h1 className="text-white text-[2.6rem] leading-[1.15] font-semibold tracking-tight">
-              Your engineering<br />files, understood.
-            </h1>
-          </div>
-          <p className="text-[#A89D91] text-sm leading-relaxed max-w-xs">
-            Analyze CAD files, extract metadata, and generate insights across your entire project vault.
+        <div className="max-w-[520px]">
+          <div className="eyebrow mb-3">Should-cost for small manufacturers</div>
+          <h1 className="text-[30px] leading-[1.15] font-semibold text-ink tracking-[-0.025em]">
+            One cost picture for engineering and purchasing.
+          </h1>
+          <p className="mt-3 text-[14px] leading-relaxed text-ink-3 max-w-[440px]">
+            Every part priced from its drawing, its BOM and your past quotes, with the basis shown next to the number.
           </p>
 
-          {/* Feature pills */}
-          <div className="flex flex-col gap-2 pt-2">
-            {[
-              'Analyze drawing sets',
-              'Generate JSON profiles',
-              'Identify design patterns',
-              'Search for similar parts',
-            ].map((feature) => (
-              <div key={feature} className="flex items-center gap-2.5">
-                <div className="w-1 h-1 rounded-full bg-[#4B5563]" />
-                <span className="text-[#8B7F73] text-sm">{feature}</span>
-              </div>
-            ))}
+          <div className="mt-8 bg-surface border border-line rounded-lg shadow-xs overflow-hidden">
+            <div className="flex items-center justify-between h-9 px-4 border-b border-line">
+              <span className="eyebrow">Should-cost vs. quote</span>
+              <span className="text-[11px] text-ink-4">Sample data</span>
+            </div>
+            <table className="w-full text-[12.5px]">
+              <thead>
+                <tr className="bg-canvas h-8">
+                  <th className="eyebrow text-left font-medium px-4">Part</th>
+                  <th className="eyebrow text-left font-medium px-2">Range</th>
+                  <th className="eyebrow text-right font-medium px-4">Quote</th>
+                </tr>
+              </thead>
+              <tbody>
+                {SAMPLE.map((r) => {
+                  const over = r.quote > r.high;
+                  return (
+                    <tr key={r.part} className="h-10 border-t border-line">
+                      <td className="px-4">
+                        <div className="font-mono text-[11.5px] text-ink">{r.part}</div>
+                        <div className="text-[11.5px] text-ink-3 truncate max-w-[180px]">{r.name}</div>
+                      </td>
+                      <td className="px-2">
+                        <RangeBar low={r.low} likely={r.likely} high={r.high} marker={r.quote} width={140} />
+                      </td>
+                      <td className={`px-4 text-right num font-medium ${over ? 'text-negative' : 'text-ink'}`}>
+                        {money(r.quote)}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         </div>
 
-        {/* Bottom tagline */}
-        <div className="relative z-10">
-          <p className="text-[#4A4038] text-xs">Built for engineers who ship.</p>
-        </div>
+        <p className="text-[12px] text-ink-4">Built for the people who design parts and the people who buy them.</p>
       </div>
 
-      {/* Right panel — sign-in form */}
-      <div className="flex-1 flex flex-col items-center justify-center px-8 relative">
-        {/* Mobile logo */}
-        <div className="lg:hidden absolute top-8 left-8 flex items-center gap-2.5">
-          <OrbitLogo />
-          <span className="text-[#2B2824] text-base font-semibold tracking-tight">Orbit</span>
+      {/* Right: sign in */}
+      <div className="flex-1 flex flex-col bg-surface">
+        <div className="lg:hidden flex items-center gap-2.5 px-8 pt-8">
+          <OrbitMark />
+          <span className="text-[14px] font-semibold text-ink tracking-[-0.01em]">Orbit</span>
         </div>
 
-        <div className="w-full max-w-[360px] space-y-8">
-          {/* Header */}
-          <div className="space-y-2">
-            <h2 className="text-[#2B2824] text-2xl font-semibold tracking-tight">Sign in to Orbit</h2>
-            <p className="text-[#8B7F73] text-sm">
-              Access your engineering vault and AI assistant.
+        <div className="flex-1 flex items-center justify-center px-8 py-12">
+          <div className="w-full max-w-[340px]">
+            <OrbitMark size="lg" />
+            <h2 className="mt-5 text-[20px] font-semibold text-ink tracking-[-0.02em]">Sign in to Orbit</h2>
+            <p className="mt-1.5 text-[13px] text-ink-3 leading-relaxed">
+              One cost picture for engineering and purchasing.
             </p>
-          </div>
 
-          {/* Google sign-in */}
-          <div className="space-y-3">
-            {error && (
-              <p className="text-sm text-[#DC2626] bg-[#FEF2F2] border border-[#FECACA] rounded-lg px-4 py-3">
-                {error}
-              </p>
-            )}
-            <button
-              onClick={handleGoogleSignIn}
-              disabled={googleLoading}
-              className="w-full flex items-center justify-center gap-3 px-4 py-2.5 bg-white border border-[#E8E0D3] rounded-lg text-[#2B2824] text-sm font-medium hover:bg-[#FAF7F2] hover:border-[#D1D5DB] active:bg-[#EEE6D8] disabled:opacity-60 disabled:cursor-not-allowed transition-all duration-150 shadow-[0_1px_2px_rgba(0,0,0,0.05)]"
-            >
-              {googleLoading ? (
-                <svg className="animate-spin w-[18px] h-[18px] text-[#8B7F73]" fill="none" viewBox="0 0 24 24">
-                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
-                </svg>
-              ) : (
-                <GoogleIcon />
+            <div className="mt-7 space-y-3">
+              {error && (
+                <p className="text-[12.5px] text-negative bg-negative-soft border border-negative-line rounded-md px-3 py-2">
+                  {error}
+                </p>
               )}
-              {googleLoading ? 'Redirecting to Google...' : 'Continue with Google'}
-            </button>
-          </div>
+              <button
+                onClick={handleGoogleSignIn}
+                disabled={googleLoading}
+                className="w-full h-9 flex items-center justify-center gap-2.5 px-3 bg-surface border border-line rounded-md text-ink text-[13px] font-medium shadow-xs hover:bg-canvas hover:border-line-strong active:bg-fill focus-visible:outline-none focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand/15 disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
+              >
+                {googleLoading ? <Loader2 className="size-4 animate-spin text-ink-3" /> : <GoogleIcon />}
+                {googleLoading ? 'Redirecting to Google…' : 'Continue with Google'}
+              </button>
+            </div>
 
-          {/* Footer */}
-          <p className="text-[#A89D91] text-xs text-center leading-relaxed">
-            By continuing, you agree to Orbit's{' '}
-            <a href="#" className="text-[#8B7F73] underline underline-offset-2 hover:text-[#2B2824] transition-colors">
-              Terms of Service
-            </a>{' '}
-            and{' '}
-            <a href="#" className="text-[#8B7F73] underline underline-offset-2 hover:text-[#2B2824] transition-colors">
-              Privacy Policy
-            </a>
-            .
-          </p>
+            <div className="mt-8 pt-5 border-t border-line">
+              <p className="text-[11.5px] text-ink-4 leading-relaxed">
+                By continuing, you agree to Orbit's{' '}
+                <a href="#" className="text-ink-3 underline underline-offset-2 hover:text-ink transition-colors">
+                  Terms of Service
+                </a>{' '}
+                and{' '}
+                <a href="#" className="text-ink-3 underline underline-offset-2 hover:text-ink transition-colors">
+                  Privacy Policy
+                </a>
+                .
+              </p>
+            </div>
+          </div>
         </div>
       </div>
     </div>

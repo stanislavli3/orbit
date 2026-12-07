@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, CheckCircle2, FileSpreadsheet, Loader2 } from 'lucide-react';
 import { useApiClient } from '../../api/client';
 import type { CostImportBatch, CostImportReport } from '../../api/types';
+import { Btn, Panel, Pill } from './shell/kit';
 
 /** Import historical part costs (SCRUM-58): validate first, show rejected rows, then import. */
 export function CostImportCard({
@@ -49,69 +50,72 @@ export function CostImportCard({
   }
 
   return (
-    <div className="bg-white border border-[#E8E0D3] rounded-xl p-5 space-y-4">
-      <div className="flex items-center gap-3">
-        <FileSpreadsheet className="w-5 h-5 text-[#8B7F73]" strokeWidth={1.5} />
-        <div className="flex-1">
-          <h2 className="text-sm font-medium text-[#2B2824]">{title}</h2>
-          <p className="text-xs text-[#8B7F73]">
-            {hint}
-          </p>
-        </div>
-        <input
-          ref={inputRef}
-          type="file"
-          accept=".csv,.xlsx"
-          className="hidden"
-          onChange={(e) => {
-            const selected = e.target.files?.[0];
-            e.target.value = '';
-            if (selected) {
-              setFile(selected);
-              send(selected, true);
-            }
-          }}
-        />
-        <button
-          onClick={() => inputRef.current?.click()}
-          disabled={busy}
-          className="px-3 py-1.5 rounded-lg border border-[#E8E0D3] text-sm text-[#2B2824] hover:bg-[#FFFCF7] disabled:opacity-50"
-        >
-          Choose file
-        </button>
-      </div>
+    <Panel
+      title={
+        <span className="inline-flex items-center gap-2">
+          <FileSpreadsheet className="w-3.5 h-3.5 text-ink-3" strokeWidth={1.75} />
+          {title}
+        </span>
+      }
+      actions={
+        <>
+          <input
+            ref={inputRef}
+            type="file"
+            accept=".csv,.xlsx"
+            className="hidden"
+            onChange={(e) => {
+              const selected = e.target.files?.[0];
+              e.target.value = '';
+              if (selected) {
+                setFile(selected);
+                send(selected, true);
+              }
+            }}
+          />
+          {busy && <Loader2 className="w-3.5 h-3.5 animate-spin text-ink-3" />}
+          <Btn size="sm" onClick={() => inputRef.current?.click()} disabled={busy}>
+            Choose file
+          </Btn>
+        </>
+      }
+    >
+      <p className="px-4 pt-3 pb-3 text-[12.5px] text-ink-3 leading-relaxed">{hint}</p>
 
-      {busy && <Loader2 className="w-4 h-4 animate-spin text-[#8B7F73]" />}
-      {error && <p className="text-sm text-[#DC2626]">{error}</p>}
+      {error && <p className="px-4 pb-3 text-[13px] text-negative">{error}</p>}
 
       {report && (
-        <div className="space-y-3">
-          <p className="text-sm text-[#2B2824]">
+        <div className="px-4 pb-4 space-y-3">
+          <p className="text-[13px] text-ink">
             <span className="font-medium">{report.filename}</span>:{' '}
-            {report.dry_run
-              ? `${report.valid_rows} of ${report.total_rows} rows are ready to import.`
-              : `${report.imported_rows} rows imported.`}
-            {report.rejected.length > 0 && ` ${report.rejected.length} rejected.`}
+            <span className="num">
+              {report.dry_run
+                ? `${report.valid_rows} of ${report.total_rows} rows are ready to import.`
+                : `${report.imported_rows} rows imported.`}
+              {report.rejected.length > 0 && ` ${report.rejected.length} rejected.`}
+            </span>
           </p>
 
           {report.rejected.length > 0 && (
-            <div className="border border-amber-200 rounded-lg overflow-hidden">
-              <table className="w-full text-xs">
-                <thead className="bg-amber-50 text-amber-800">
-                  <tr>
-                    <th className="px-3 py-2 text-left w-16">Row</th>
-                    <th className="px-3 py-2 text-left w-40">Part number</th>
-                    <th className="px-3 py-2 text-left">Why it was rejected</th>
+            <div className="border border-line rounded-md overflow-hidden">
+              <table className="w-full text-[12.5px]">
+                <thead className="bg-canvas">
+                  <tr className="h-8">
+                    <th className="eyebrow font-medium px-3 text-left w-14">Row</th>
+                    <th className="eyebrow font-medium px-3 text-left w-36">Part number</th>
+                    <th className="eyebrow font-medium px-3 text-left">Why it was rejected</th>
                   </tr>
                 </thead>
                 <tbody>
                   {report.rejected.map((r) => (
-                    <tr key={r.row} className="border-t border-amber-100">
-                      <td className="px-3 py-1.5 text-[#8B7F73]">{r.row}</td>
-                      <td className="px-3 py-1.5 text-[#2B2824]">{r.values.part_number || '—'}</td>
-                      <td className="px-3 py-1.5 text-amber-800">
-                        <AlertTriangle className="inline w-3 h-3 mr-1" />
-                        {r.errors.join('; ')}
+                    <tr key={r.row} className="border-t border-line align-top">
+                      <td className="px-3 py-2 num text-ink-3">{r.row}</td>
+                      <td className="px-3 py-2 text-ink">{r.values.part_number || '—'}</td>
+                      <td className="px-3 py-2 text-warn">
+                        <span className="inline-flex items-start gap-1.5">
+                          <AlertTriangle className="w-3 h-3 mt-[3px] shrink-0" />
+                          {r.errors.join('; ')}
+                        </span>
                       </td>
                     </tr>
                   ))}
@@ -121,33 +125,33 @@ export function CostImportCard({
           )}
 
           {report.dry_run && file && report.valid_rows > 0 && (
-            <button
-              onClick={() => send(file, false)}
-              disabled={busy}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#2B2824] text-white text-sm hover:opacity-90 disabled:opacity-50"
-            >
-              <CheckCircle2 className="w-4 h-4" />
+            <Btn variant="primary" onClick={() => send(file, false)} disabled={busy}>
+              <CheckCircle2 className="w-3.5 h-3.5" />
               Import {report.valid_rows} row{report.valid_rows !== 1 ? 's' : ''}
-            </button>
+            </Btn>
           )}
         </div>
       )}
 
       {batches.length > 0 && (
-        <div className="pt-2 border-t border-[#F2EDE3]">
-          <p className="text-xs font-medium text-[#8B7F73] mb-1.5">Past imports</p>
-          <ul className="space-y-1">
+        <div className="border-t border-line">
+          <div className="px-4 pt-3 pb-1.5 eyebrow">Past imports</div>
+          <ul className="pb-2">
             {batches.slice(0, 5).map((b) => (
-              <li key={b.id} className="text-xs text-[#2B2824]">
-                {b.filename} · {b.imported_rows} imported
-                {b.rejected_rows > 0 && `, ${b.rejected_rows} rejected`}
-                {b.is_sample && <span className="ml-1.5 text-amber-700">SAMPLE DATA</span>}
-                <span className="text-[#A89D91]"> · {new Date(b.created_at).toLocaleDateString()}</span>
+              <li key={b.id} className="flex items-center gap-2 px-4 h-8 text-[12.5px] text-ink">
+                <span className="truncate min-w-0">{b.filename}</span>
+                {b.is_sample && <Pill tone="warn">Sample data</Pill>}
+                <span className="flex-1" />
+                <span className="num text-ink-3 whitespace-nowrap">
+                  {b.imported_rows} imported
+                  {b.rejected_rows > 0 && `, ${b.rejected_rows} rejected`}
+                </span>
+                <span className="num text-ink-4 whitespace-nowrap">{new Date(b.created_at).toLocaleDateString()}</span>
               </li>
             ))}
           </ul>
         </div>
       )}
-    </div>
+    </Panel>
   );
 }

@@ -10,8 +10,8 @@
  *   • geometry.circles vs geometry.lines → shape classification (cylinder vs box)
  *   • appearance.colours_rgb[0] → hint colour
  *
- * Style: cream parchment background, sepia wireframe edges, ghost-fill,
- * axes helper and grid. Fits the warm old-paper aesthetic of the app.
+ * Style: neutral canvas background, graphite wireframe edges, ghost-fill,
+ * axes helper and grid. Matches the graphite / cobalt product palette.
  */
 
 import { Suspense, useMemo, useRef } from 'react';
@@ -25,12 +25,11 @@ interface PartPreview3DProps {
   className?: string;
 }
 
-// ── Palette (matches the warm paper theme) ───────────────────────────────────
-const SEPIA_INK   = '#3D2F1F';
-const SEPIA_SOFT  = '#6B5A3F';
-const PAPER_BG    = '#F3E7CE';
-const PAPER_LIGHT = '#F8F0DC';
-const TERRACOTTA  = '#C66A4E';
+// ── Palette (three.js materials need literal colours; mirrors theme tokens) ──
+const INK    = '#1C1E22'; // --ink
+const LIGHT  = '#F6F6F4'; // --canvas
+const ACCENT = '#2B5FD9'; // --brand
+const LINE   = '#C9C9C4'; // --line-strong
 
 // ── Proxy shape classification ────────────────────────────────────────────────
 type ProxyKind = 'cylinder' | 'box' | 'thin-plate' | 'sphere';
@@ -92,13 +91,13 @@ function PartMesh({ kind, dims }: { kind: ProxyKind; dims: [number, number, numb
       <mesh castShadow>
         <cylinderGeometry args={[r, r, h, 48, 1]} />
         <meshStandardMaterial
-          color={PAPER_LIGHT}
+          color={LIGHT}
           roughness={0.85}
           metalness={0.05}
           transparent
           opacity={0.92}
         />
-        <Edges threshold={15} color={SEPIA_INK} />
+        <Edges threshold={15} color={INK} />
       </mesh>
     );
   } else if (kind === 'sphere') {
@@ -107,13 +106,13 @@ function PartMesh({ kind, dims }: { kind: ProxyKind; dims: [number, number, numb
       <mesh>
         <sphereGeometry args={[r, 48, 32]} />
         <meshStandardMaterial
-          color={PAPER_LIGHT}
+          color={LIGHT}
           roughness={0.85}
           metalness={0.05}
           transparent
           opacity={0.92}
         />
-        <Edges threshold={15} color={SEPIA_INK} />
+        <Edges threshold={15} color={INK} />
       </mesh>
     );
   } else {
@@ -121,13 +120,13 @@ function PartMesh({ kind, dims }: { kind: ProxyKind; dims: [number, number, numb
       <mesh>
         <boxGeometry args={[dx, dy, dz]} />
         <meshStandardMaterial
-          color={PAPER_LIGHT}
+          color={LIGHT}
           roughness={0.85}
           metalness={0.05}
           transparent
           opacity={0.92}
         />
-        <Edges threshold={1} color={SEPIA_INK} />
+        <Edges threshold={1} color={INK} />
       </mesh>
     );
   }
@@ -141,18 +140,18 @@ function Scene({ result }: { result: ExtractionResult | null | undefined }) {
 
   return (
     <>
-      {/* Lights — warm key, cool fill, soft ambient */}
-      <ambientLight intensity={0.55} />
-      <directionalLight position={[4, 5, 3]} intensity={0.85} color="#FFE9B8" />
-      <directionalLight position={[-3, 2, -4]} intensity={0.35} color="#C8D8E0" />
+      {/* Lights — neutral key, cool fill, soft ambient */}
+      <ambientLight intensity={0.6} />
+      <directionalLight position={[4, 5, 3]} intensity={0.85} color="#FFFFFF" />
+      <directionalLight position={[-3, 2, -4]} intensity={0.35} color="#DCE4F5" />
 
       <Suspense fallback={null}>
         <PartMesh kind={kind} dims={dims} />
       </Suspense>
 
-      {/* Ground grid — paper colour */}
+      {/* Ground grid */}
       <gridHelper
-        args={[8, 16, TERRACOTTA, SEPIA_SOFT]}
+        args={[8, 16, ACCENT, LINE]}
         position={[0, -Math.max(...dims) * 0.55, 0]}
       />
 
@@ -162,15 +161,7 @@ function Scene({ result }: { result: ExtractionResult | null | undefined }) {
       {/* Dimension overlay (SVG-in-html so it rotates with camera) */}
       {rawDims && (
         <Html position={[0, Math.max(...dims) * 0.7, 0]} center>
-          <div
-            className="text-[10px] font-mono whitespace-nowrap px-2 py-0.5 rounded"
-            style={{
-              color: SEPIA_INK,
-              background: PAPER_BG,
-              border: `1px solid ${SEPIA_SOFT}40`,
-              opacity: 0.9,
-            }}
-          >
+          <div className="num text-[10.5px] font-mono whitespace-nowrap px-1.5 h-5 inline-flex items-center rounded bg-surface/90 border border-line text-ink-2 shadow-xs">
             {rawDims.x.toFixed(1)} × {rawDims.y.toFixed(1)} × {rawDims.z.toFixed(1)}
           </div>
         </Html>
@@ -185,37 +176,12 @@ export function PartPreview3D({ result, className }: PartPreview3DProps) {
 
   return (
     <div
-      className={className}
-      style={{
-        position: 'relative',
-        width: '100%',
-        minHeight: 360,
-        background: `radial-gradient(ellipse at center, ${PAPER_LIGHT} 0%, ${PAPER_BG} 100%)`,
-        border: '1px solid #E8D6AC',
-        borderRadius: 10,
-        overflow: 'hidden',
-      }}
+      className={`relative w-full min-h-[360px] bg-canvas border border-line rounded-lg overflow-hidden ${className ?? ''}`}
     >
-      {/* Paper grain noise overlay */}
-      <svg
-        aria-hidden="true"
-        style={{ position: 'absolute', inset: 0, pointerEvents: 'none', opacity: 0.08, mixBlendMode: 'multiply' }}
-        width="100%" height="100%"
-      >
-        <filter id="pp3d-noise">
-          <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" stitchTiles="stitch" />
-          <feColorMatrix values="0 0 0 0 0.24   0 0 0 0 0.18   0 0 0 0 0.12   0 0 0 0.55 0" />
-        </filter>
-        <rect width="100%" height="100%" filter="url(#pp3d-noise)" />
-      </svg>
-
       {!hasBbox && (
-        <div
-          className="absolute inset-0 flex flex-col items-center justify-center text-center px-6"
-          style={{ color: SEPIA_SOFT }}
-        >
-          <p className="font-display text-[15px] italic mb-1">No geometry captured yet</p>
-          <p className="text-[11px]">Bounding box missing — proxy preview unavailable</p>
+        <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-6">
+          <p className="text-[13px] font-medium text-ink mb-1">No geometry captured yet</p>
+          <p className="text-[12px] text-ink-3">Bounding box missing, so the proxy preview is unavailable.</p>
         </div>
       )}
 
@@ -236,19 +202,16 @@ export function PartPreview3D({ result, className }: PartPreview3DProps) {
           />
           <GizmoHelper alignment="bottom-right" margin={[70, 70]}>
             <GizmoViewport
-              axisColors={['#B63F2A', '#5E7E52', '#5B6FA3']}
-              labelColor={SEPIA_INK}
+              axisColors={['#C0392B', '#127A55', '#2B5FD9']}
+              labelColor={INK}
             />
           </GizmoHelper>
         </Canvas>
       )}
 
       {/* Caption — "Proxy preview" disclosure */}
-      <div
-        className="absolute bottom-2 left-3 text-[10px] font-display italic pointer-events-none"
-        style={{ color: SEPIA_SOFT, opacity: 0.75 }}
-      >
-        proxy preview · derived from extracted geometry
+      <div className="absolute bottom-2.5 left-3 eyebrow pointer-events-none">
+        Proxy preview · derived from extracted geometry
       </div>
     </div>
   );

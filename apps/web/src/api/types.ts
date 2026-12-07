@@ -939,3 +939,45 @@ export interface SupplierSetting {
   is_approved: boolean;
   approval_note: string;
 }
+
+// ── Part memory: every part the workspace has bought or been quoted ─────────
+export interface HistoricalCost {
+  id: number;
+  unit_cost: string;
+  currency: string;
+  program: string;
+  model_year: number | null;
+  supplier: string;
+  source: string;
+  is_sample: boolean;
+}
+
+export interface PartQuote {
+  id: number;
+  supplier: string;
+  material: string;
+  tolerance: string;
+  certifications: string;
+  unit_price: string;
+  currency: string;
+  quantity: number | null;
+  lead_time_days: number | null;
+  program: string;
+  quoted_at: string | null;
+  source: string;
+}
+
+export interface PartSummary {
+  id: number;
+  part_number: string;
+  description: string;
+  material: string;
+  process: string;
+  latest_cost: HistoricalCost | null;
+  quote_count: number;
+}
+
+export interface PartDetail extends PartSummary {
+  costs: HistoricalCost[];
+  quotes: PartQuote[];
+}

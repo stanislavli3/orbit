@@ -1,96 +1,130 @@
 @custom-variant dark (&:is(.dark *));
 
+/*
+ * Orbit — "one cost picture" design system.
+ * Graphite ink, neutral gray canvas, one cobalt accent, mono labels.
+ * Mirrors the GTM deck brand. Product code uses the named tokens
+ * (ink / line / fill / surface / brand / positive / warn / negative);
+ * the shadcn semantic vars below point at them so ui/* follows.
+ */
 :root {
   --font-size: 14px;
 
-  /* Atelier — warm cream, Claude-adjacent */
-  --background: #FAF7F2;
-  --foreground: #2B2824;
-  --card: #FFFCF7;
-  --card-foreground: #2B2824;
-  --popover: #FFFCF7;
-  --popover-foreground: #2B2824;
-  --primary: #2B2824;
-  --primary-foreground: #FAF7F2;
-  --secondary: #F2EDE3;
-  --secondary-foreground: #2B2824;
-  --muted: #F2EDE3;
-  --muted-foreground: #8B7F73;
-  --accent: #C66A4E;
-  --accent-foreground: #FFFCF7;
-  --destructive: #B84A3A;
-  --destructive-foreground: #FFFCF7;
-  --border: #E8E0D3;
-  --input: #E8E0D3;
-  --input-background: #FFFCF7;
-  --switch-background: #D4C9B7;
+  /* Neutrals */
+  --canvas: #F6F6F4;
+  --surface: #FFFFFF;
+  --fill: #F0F0ED;
+  --fill-2: #E8E8E4;
+  --line: #E2E2DE;
+  --line-strong: #C9C9C4;
+
+  --ink: #1C1E22;
+  --ink-hover: #30333A;
+  --ink-2: #3D4148;
+  --ink-3: #62666E;
+  --ink-4: #93969C;
+
+  /* Accent — cobalt */
+  --brand: #2B5FD9;
+  --brand-strong: #1E4BBA;
+  --brand-soft: #EEF3FD;
+  --brand-line: #C8D6F6;
+
+  /* Signal colors */
+  --positive: #127A55;
+  --positive-soft: #E7F4EE;
+  --positive-line: #BBDFCD;
+  --warn: #A3650C;
+  --warn-soft: #FBF4E6;
+  --warn-line: #EED7A9;
+  --negative: #C0392B;
+  --negative-soft: #FCEDEB;
+  --negative-line: #F2C3BC;
+
+  /* Team lenses */
+  --eng: #2B5FD9;
+  --buy: #7A4FD1;
+  --buy-soft: #F3EEFC;
+
+  --shadow-xs: 0 1px 2px rgba(16, 18, 24, 0.05);
+  --shadow-sm: 0 1px 3px rgba(16, 18, 24, 0.06), 0 1px 2px rgba(16, 18, 24, 0.04);
+  --shadow-md: 0 6px 16px -4px rgba(16, 18, 24, 0.10), 0 2px 4px rgba(16, 18, 24, 0.04);
+  --shadow-lg: 0 18px 40px -12px rgba(16, 18, 24, 0.22), 0 4px 10px rgba(16, 18, 24, 0.06);
+
+  /* shadcn semantic mapping */
+  --background: var(--canvas);
+  --foreground: var(--ink);
+  --card: var(--surface);
+  --card-foreground: var(--ink);
+  --popover: var(--surface);
+  --popover-foreground: var(--ink);
+  --primary: var(--ink);
+  --primary-foreground: #FFFFFF;
+  --secondary: var(--fill);
+  --secondary-foreground: var(--ink);
+  --muted: var(--fill);
+  --muted-foreground: var(--ink-3);
+  --accent: var(--fill);
+  --accent-foreground: var(--ink);
+  --destructive: var(--negative);
+  --destructive-foreground: #FFFFFF;
+  --border: var(--line);
+  --input: var(--line);
+  --input-background: var(--surface);
+  --switch-background: var(--line-strong);
+  --ring: var(--brand);
   --font-weight-medium: 500;
   --font-weight-semibold: 600;
   --font-weight-normal: 400;
-  --ring: #D6C6AE;
 
-  /* Brand accents — warm, painterly */
-  --accent-terracotta: #C66A4E;
-  --accent-sage: #6B8E5A;
-  --accent-honey: #D4A047;
-  --accent-ink: #2B2824;
-  --accent-paper: #FAF7F2;
-  --shadow-warm: 0 2px 10px rgba(74, 58, 38, 0.06);
+  /* Charts: cobalt-led, distinguishable, muted */
+  --chart-1: #2B5FD9;
+  --chart-2: #1C1E22;
+  --chart-3: #8FA9E8;
+  --chart-4: #7A4FD1;
+  --chart-5: #127A55;
+  --chart-6: #A3650C;
 
-  --chart-1: oklch(0.646 0.222 41.116);
-  --chart-2: oklch(0.6 0.118 184.704);
-  --chart-3: oklch(0.398 0.07 227.392);
-  --chart-4: oklch(0.828 0.189 84.429);
-  --chart-5: oklch(0.769 0.188 70.08);
-  --radius: 0.875rem;
-  --sidebar: #F2EDE3;
-  --sidebar-foreground: #2B2824;
-  --sidebar-primary: #2B2824;
-  --sidebar-primary-foreground: #FAF7F2;
-  --sidebar-accent: #E8E0D3;
-  --sidebar-accent-foreground: #2B2824;
-  --sidebar-border: #E8E0D3;
-  --sidebar-ring: #D6C6AE;
-}
-
-.dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.145 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.145 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.985 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.396 0.141 25.723);
-  --destructive-foreground: oklch(0.637 0.237 25.331);
-  --border: oklch(0.269 0 0);
-  --input: oklch(0.269 0 0);
-  --ring: oklch(0.439 0 0);
-  --font-weight-medium: 500;
-  --font-weight-normal: 400;
-  --chart-1: oklch(0.488 0.243 264.376);
-  --chart-2: oklch(0.696 0.17 162.48);
-  --chart-3: oklch(0.769 0.188 70.08);
-  --chart-4: oklch(0.627 0.265 303.9);
-  --chart-5: oklch(0.645 0.246 16.439);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(0.269 0 0);
-  --sidebar-ring: oklch(0.439 0 0);
+  --radius: 0.375rem;
+  --sidebar: var(--canvas);
+  --sidebar-foreground: var(--ink);
+  --sidebar-primary: var(--ink);
+  --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-accent: var(--fill-2);
+  --sidebar-accent-foreground: var(--ink);
+  --sidebar-border: var(--line);
+  --sidebar-ring: var(--brand);
 }
 
 @theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-fill: var(--fill);
+  --color-fill-2: var(--fill-2);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-ink: var(--ink);
+  --color-ink-hover: var(--ink-hover);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-ink-4: var(--ink-4);
+  --color-brand: var(--brand);
+  --color-brand-strong: var(--brand-strong);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-line: var(--brand-line);
+  --color-positive: var(--positive);
+  --color-positive-soft: var(--positive-soft);
+  --color-positive-line: var(--positive-line);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-warn-line: var(--warn-line);
+  --color-negative: var(--negative);
+  --color-negative-soft: var(--negative-soft);
+  --color-negative-line: var(--negative-line);
+  --color-eng: var(--eng);
+  --color-buy: var(--buy);
+  --color-buy-soft: var(--buy-soft);
+
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -117,10 +151,20 @@
   --color-chart-3: var(--chart-3);
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+
+  /* Tight, deliberate radii */
+  --radius-sm: 4px;
+  --radius-md: 5px;
+  --radius-lg: 6px;
+  --radius-xl: 8px;
+  --radius-2xl: 10px;
+  --radius-3xl: 12px;
+
+  --shadow-xs: var(--shadow-xs);
+  --shadow-sm: var(--shadow-sm);
+  --shadow-md: var(--shadow-md);
+  --shadow-lg: var(--shadow-lg);
+
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
@@ -129,8 +173,10 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
+
   --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --font-serif: 'Fraunces', ui-serif, Georgia, serif;
+  /* No serif in the product: display == sans, tighter tracking */
+  --font-serif: 'Inter', ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
 }
 
@@ -139,72 +185,102 @@
     @apply border-border outline-ring/50;
   }
 
+  html {
+    font-size: var(--font-size);
+  }
+
   body {
     @apply bg-background text-foreground;
     font-family: var(--font-sans);
     font-feature-settings: "cv11", "ss01", "ss03";
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background: var(--brand-line);
+    color: var(--ink);
   }
 
   h1, h2, .font-display {
-    font-family: var(--font-serif);
-    font-optical-sizing: auto;
-    letter-spacing: -0.01em;
+    font-family: var(--font-sans);
+    letter-spacing: -0.022em;
   }
 
   code, pre, kbd, samp, .font-mono {
     font-family: var(--font-mono);
   }
 
-  /**
-  * Default typography styles for HTML elements (h1-h4, p, label, button, input).
-  * These are in @layer base, so Tailwind utility classes (like text-sm, text-lg) automatically override them.
-  */
-
-  html {
-    font-size: var(--font-size);
+  /* Numbers line up in every table */
+  table, .tabular {
+    font-variant-numeric: tabular-nums;
   }
 
   h1 {
     font-size: 22px;
     font-weight: var(--font-weight-semibold);
-    line-height: 1.4;
+    line-height: 1.25;
   }
 
   h2 {
-    font-size: 18px;
+    font-size: 17px;
     font-weight: var(--font-weight-semibold);
-    line-height: 1.4;
+    line-height: 1.3;
   }
 
   h3 {
-    font-size: 15px;
-    font-weight: var(--font-weight-medium);
-    line-height: 1.5;
+    font-size: 14px;
+    font-weight: var(--font-weight-semibold);
+    line-height: 1.45;
   }
 
   h4 {
-    font-size: 14px;
+    font-size: 13px;
     font-weight: var(--font-weight-medium);
     line-height: 1.5;
   }
 
   label {
-    font-size: 14px;
+    font-size: 13px;
     font-weight: var(--font-weight-medium);
     line-height: 1.5;
   }
 
   button {
-    font-size: 14px;
+    font-size: 13px;
     font-weight: var(--font-weight-medium);
     line-height: 1.5;
   }
 
   input {
-    font-size: 14px;
+    font-size: 13px;
     font-weight: var(--font-weight-normal);
     line-height: 1.5;
+  }
+
+  *::-webkit-scrollbar { width: 10px; height: 10px; }
+  *::-webkit-scrollbar-thumb {
+    background: var(--fill-2);
+    border: 3px solid transparent;
+    background-clip: content-box;
+    border-radius: 999px;
+  }
+  *::-webkit-scrollbar-thumb:hover { background-color: var(--line-strong); }
+}
+
+@layer utilities {
+  /* Mono uppercase section label, as in the deck */
+  .eyebrow {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+  }
+  .num {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum", "cv11";
   }
 }

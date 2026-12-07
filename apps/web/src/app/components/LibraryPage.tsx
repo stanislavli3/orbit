@@ -1,10 +1,10 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
-import { Upload, Trash2, Download, BookOpen, X, Loader2, FileText, CheckCircle2, Filter } from 'lucide-react';
+import { Upload, Trash2, Download, BookOpen, X, Loader2, FileText, Filter } from 'lucide-react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useApiClient } from '../../api/client';
 import type { LibraryDocument, LibraryDocType } from '../../api/types';
 import { toast } from 'sonner';
-import { TopBar } from './TopBar';
+import { Btn, Empty, PageHeader, Pill, type Tone } from './shell/kit';
 import { useSearchParams } from 'react-router';
 
 // ── Constants ─────────────────────────────────────────────────────────────────
@@ -19,14 +19,14 @@ const DOC_TYPES: { value: LibraryDocType; label: string; description: string }[]
   { value: 'preferred-materials', label: 'Preferred Materials', description: 'Auto-suggest materials before falling back to web' },
 ];
 
-const TYPE_COLORS: Record<LibraryDocType, string> = {
-  'avl': 'bg-blue-50 text-blue-700 border-blue-200',
-  'material-spec': 'bg-purple-50 text-purple-700 border-purple-200',
-  'compliance': 'bg-orange-50 text-orange-700 border-orange-200',
-  'previous-bom': 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  'scorecard': 'bg-yellow-50 text-yellow-700 border-yellow-200',
-  'standard': 'bg-gray-50 text-gray-700 border-gray-200',
-  'preferred-materials': 'bg-pink-50 text-pink-700 border-pink-200',
+const TYPE_TONE: Record<LibraryDocType, Tone> = {
+  'avl': 'brand',
+  'material-spec': 'buy',
+  'compliance': 'warn',
+  'previous-bom': 'positive',
+  'scorecard': 'neutral',
+  'standard': 'neutral',
+  'preferred-materials': 'neutral',
 };
 
 function formatBytes(bytes: number): string {
@@ -41,14 +41,14 @@ function formatDate(iso: string): string {
 
 function TypeTag({ docType }: { docType: LibraryDocType | '' }) {
   if (!docType) {
-    return <span className="px-2 py-0.5 text-[11px] rounded-full border border-dashed border-[#D1D5DB] text-[#A89D91]">Untagged</span>;
+    return (
+      <span className="inline-flex items-center h-5 px-1.5 text-[11px] rounded border border-dashed border-line-strong text-ink-4">
+        Untagged
+      </span>
+    );
   }
   const label = DOC_TYPES.find((t) => t.value === docType)?.label ?? docType;
-  return (
-    <span className={`px-2 py-0.5 text-[11px] rounded-full border font-medium ${TYPE_COLORS[docType] ?? 'bg-[#F2EDE3] text-[#8B7F73] border-[#E8E0D3]'}`}>
-      {label}
-    </span>
-  );
+  return <Pill tone={TYPE_TONE[docType] ?? 'neutral'}>{label}</Pill>;
 }
 
 // ── Type-tag picker modal ─────────────────────────────────────────────────────
@@ -69,45 +69,47 @@ function TagPickerModal({
   const [selected, setSelected] = useState<LibraryDocType | ''>(current ?? '');
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30">
-      <div className="bg-white rounded-xl shadow-xl w-full max-w-md mx-4">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-[#F2EDE3]">
-          <h3 className="text-base font-semibold text-[#2B2824]">{title}</h3>
-          <button onClick={onClose} className="text-[#A89D91] hover:text-[#2B2824]"><X className="w-5 h-5" /></button>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/30">
+      <div className="bg-surface border border-line rounded-xl shadow-lg w-full max-w-md mx-4">
+        <div className="flex items-center justify-between px-5 h-12 border-b border-line">
+          <h3 className="text-[14px] font-semibold text-ink truncate">{title}</h3>
+          <button onClick={onClose} className="size-7 -mr-1.5 flex items-center justify-center rounded-md text-ink-4 hover:text-ink hover:bg-fill transition-colors">
+            <X className="size-4" />
+          </button>
         </div>
-        <div className="px-4 py-3 space-y-1.5 max-h-96 overflow-y-auto">
+        <div className="p-2 max-h-96 overflow-y-auto">
           {DOC_TYPES.map((t) => (
             <button
               key={t.value}
               onClick={() => setSelected(t.value)}
-              className={`w-full text-left px-4 py-3 rounded-lg border transition-colors ${
+              className={`w-full text-left px-3 py-2.5 rounded-md border transition-colors ${
                 selected === t.value
-                  ? 'border-[#2B2824] bg-[#FFFCF7]'
-                  : 'border-transparent hover:bg-[#F9F9F9]'
+                  ? 'border-brand-line bg-brand-soft'
+                  : 'border-transparent hover:bg-canvas'
               }`}
             >
-              <div className="flex items-start gap-3">
-                <span className={`mt-0.5 w-4 h-4 rounded-full border-2 flex-shrink-0 flex items-center justify-center ${selected === t.value ? 'border-[#2B2824] bg-[#2B2824]' : 'border-[#D1D5DB]'}`}>
-                  {selected === t.value && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
+              <div className="flex items-start gap-2.5">
+                <span className={`mt-0.5 size-3.5 rounded-full border flex-shrink-0 flex items-center justify-center ${selected === t.value ? 'border-brand bg-brand' : 'border-line-strong bg-surface'}`}>
+                  {selected === t.value && <span className="size-1.5 rounded-full bg-white" />}
                 </span>
                 <div>
-                  <p className="text-sm font-medium text-[#2B2824]">{t.label}</p>
-                  <p className="text-xs text-[#8B7F73] mt-0.5">{t.description}</p>
+                  <p className="text-[13px] font-medium text-ink">{t.label}</p>
+                  <p className="text-[12px] text-ink-3 mt-0.5">{t.description}</p>
                 </div>
               </div>
             </button>
           ))}
         </div>
-        <div className="flex justify-end gap-2 px-6 py-4 border-t border-[#F2EDE3]">
-          <button onClick={onClose} className="px-4 py-2 text-sm border border-[#E8E0D3] rounded-lg hover:bg-[#F2EDE3]">Cancel</button>
-          <button
+        <div className="flex justify-end gap-2 px-5 py-3 border-t border-line bg-canvas rounded-b-xl">
+          <Btn onClick={onClose}>Cancel</Btn>
+          <Btn
+            variant="primary"
             onClick={() => selected && onSelect(selected as LibraryDocType)}
             disabled={!selected || uploading}
-            className="px-4 py-2 text-sm bg-[#2B2824] text-white rounded-lg hover:bg-[#333333] disabled:opacity-50 flex items-center gap-1.5"
           >
-            {uploading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+            {uploading && <Loader2 className="size-3.5 animate-spin" />}
             Confirm
-          </button>
+          </Btn>
         </div>
       </div>
     </div>
@@ -118,13 +120,18 @@ function TagPickerModal({
 
 function DeleteConfirm({ name, onConfirm, onCancel }: { name: string; onConfirm: () => void; onCancel: () => void }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30">
-      <div className="bg-white rounded-xl shadow-xl w-full max-w-sm mx-4 p-6">
-        <h3 className="text-base font-semibold text-[#2B2824] mb-1">Remove document</h3>
-        <p className="text-sm text-[#8B7F73]">Remove <span className="font-medium text-[#2B2824]">{name}</span> from the Library? BOM runs that used it will not be affected.</p>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/30">
+      <div className="bg-surface border border-line rounded-xl shadow-lg w-full max-w-sm mx-4 p-5">
+        <h3 className="text-[14px] font-semibold text-ink mb-1">Remove document</h3>
+        <p className="text-[13px] text-ink-3 leading-relaxed">Remove <span className="font-medium text-ink">{name}</span> from the Library? BOM runs that used it will not be affected.</p>
         <div className="flex justify-end gap-2 mt-5">
-          <button onClick={onCancel} className="px-4 py-2 text-sm border border-[#E8E0D3] rounded-lg hover:bg-[#F2EDE3]">Cancel</button>
-          <button onClick={onConfirm} className="px-4 py-2 text-sm bg-red-600 text-white rounded-lg hover:bg-red-700">Remove</button>
+          <Btn onClick={onCancel}>Cancel</Btn>
+          <button
+            onClick={onConfirm}
+            className="inline-flex items-center justify-center h-8 px-3 rounded-md text-[13px] font-medium bg-negative text-white border border-negative hover:opacity-90 transition-opacity"
+          >
+            Remove
+          </button>
         </div>
       </div>
     </div>
@@ -263,10 +270,20 @@ export function LibraryPage() {
   }
 
   return (
-    <div className="flex-1 flex flex-col h-full bg-[#F9F9F9]">
-      <TopBar title="Knowledge Base" subtitle="Workspace reference documents used by the BOM research agent." />
+    <div className="flex-1 flex flex-col h-full bg-canvas">
+      <PageHeader
+        eyebrow="Workspace"
+        title="Knowledge Base"
+        subtitle="Reference documents the BOM research agent checks before going to the web: AVLs, material specs, compliance, past BOMs."
+        actions={
+          <Btn variant="primary" onClick={() => fileRef.current?.click()}>
+            <Upload className="size-3.5" />
+            Upload document
+          </Btn>
+        }
+      />
 
-      <div className="flex-1 overflow-y-auto px-8 py-8">
+      <div className="flex-1 overflow-y-auto px-8 py-6">
         {/* Upload zone */}
         <div
           onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
@@ -278,13 +295,17 @@ export function LibraryPage() {
             if (f) handleFileSelected(f);
           }}
           onClick={() => fileRef.current?.click()}
-          className={`border-2 border-dashed rounded-xl p-8 text-center cursor-pointer transition-colors mb-8 ${
-            dragging ? 'border-[#2B2824] bg-[#F2EDE3]' : 'border-[#E8E0D3] hover:border-[#2B2824] bg-white'
+          className={`flex items-center gap-3 border border-dashed rounded-lg px-4 py-3.5 cursor-pointer transition-colors mb-5 ${
+            dragging ? 'border-brand bg-brand-soft' : 'border-line-strong hover:border-ink-4 bg-surface'
           }`}
         >
-          <Upload className="w-8 h-8 mx-auto text-[#A89D91] mb-2" />
-          <p className="text-sm font-medium text-[#2B2824]">Drop a reference document here, or click to browse</p>
-          <p className="text-xs text-[#A89D91] mt-1">Supported: .xlsx · .csv · .pdf · .docx</p>
+          <div className="size-8 rounded-md bg-fill border border-line flex items-center justify-center shrink-0">
+            <Upload className="size-4 text-ink-3" />
+          </div>
+          <div className="min-w-0">
+            <p className="text-[13px] font-medium text-ink">Drop a reference document here, or click to browse</p>
+            <p className="text-[12px] text-ink-4 mt-0.5">.xlsx · .csv · .pdf · .docx</p>
+          </div>
           <input
             ref={fileRef}
             type="file"
@@ -296,10 +317,11 @@ export function LibraryPage() {
 
         {/* Filter bar */}
         {(showFilterPanel || filterType !== 'all') && (
-          <div className="flex items-center gap-2 mb-4 flex-wrap">
+          <div className="flex items-center gap-1.5 mb-3 flex-wrap">
+            <span className="eyebrow mr-1">Type</span>
             <button
               onClick={() => setFilterType('all')}
-              className={`px-3 py-1.5 rounded-full text-[12px] font-medium border transition-colors ${filterType === 'all' ? 'bg-[#2B2824] text-white border-[#2B2824]' : 'bg-white text-[#8B7F73] border-[#E8E0D3] hover:border-[#A89D91]'}`}
+              className={`h-7 px-2.5 rounded-md text-[12px] font-medium border transition-colors ${filterType === 'all' ? 'bg-ink text-white border-ink' : 'bg-surface text-ink-3 border-line hover:border-line-strong hover:text-ink'}`}
             >
               All types
             </button>
@@ -307,65 +329,64 @@ export function LibraryPage() {
               <button
                 key={t.value}
                 onClick={() => setFilterType(filterType === t.value ? 'all' : t.value)}
-                className={`px-3 py-1.5 rounded-full text-[12px] font-medium border transition-colors ${filterType === t.value ? 'bg-[#2B2824] text-white border-[#2B2824]' : 'bg-white text-[#8B7F73] border-[#E8E0D3] hover:border-[#A89D91]'}`}
+                className={`h-7 px-2.5 rounded-md text-[12px] font-medium border transition-colors ${filterType === t.value ? 'bg-ink text-white border-ink' : 'bg-surface text-ink-3 border-line hover:border-line-strong hover:text-ink'}`}
               >
                 {t.label}
               </button>
             ))}
             <button
               onClick={() => { setFilterType('all'); setShowFilterPanel(false); }}
-              className="ml-auto flex items-center gap-1 text-[12px] text-[#A89D91] hover:text-[#2B2824] transition-colors"
+              className="ml-auto h-7 px-2 rounded-md flex items-center gap-1 text-[12px] text-ink-3 hover:text-ink hover:bg-fill transition-colors"
             >
-              <X className="w-3.5 h-3.5" /> Clear
+              <X className="size-3.5" /> Clear
             </button>
           </div>
         )}
 
         {/* Document list */}
         {isLoading ? (
-          <div className="flex items-center justify-center py-16">
-            <Loader2 className="w-6 h-6 animate-spin text-[#A89D91]" />
+          <div className="flex items-center justify-center gap-2 py-16 text-[12.5px] text-ink-3">
+            <Loader2 className="size-3.5 animate-spin" />
+            Loading documents
           </div>
         ) : docs.length === 0 ? (
-          <div className="text-center py-16 border border-dashed border-[#E8E0D3] rounded-xl bg-white">
-            <BookOpen className="w-10 h-10 mx-auto text-[#D1D5DB] mb-3" />
-            <p className="text-sm font-medium text-[#2B2824]">Knowledge Base is empty</p>
-            <p className="text-xs text-[#8B7F73] mt-1 max-w-sm mx-auto">
-              Add your AVL, material specs, compliance docs, and supplier scorecards. The BOM agent will reference them automatically before searching the web.
-            </p>
+          <div className="bg-surface border border-line rounded-lg">
+            <Empty
+              icon={<BookOpen className="size-4" />}
+              title="Knowledge Base is empty"
+              body="Add your AVL, material specs, compliance docs, and supplier scorecards. The BOM agent will reference them automatically before searching the web."
+            />
           </div>
         ) : visibleDocs.length === 0 ? (
-          <div className="text-center py-12 border border-dashed border-[#E8E0D3] rounded-xl bg-white">
-            <Filter className="w-8 h-8 mx-auto text-[#D1D5DB] mb-3" />
-            <p className="text-sm font-medium text-[#2B2824]">No documents match</p>
-            <p className="text-xs text-[#8B7F73] mt-1">Try adjusting your filters.</p>
+          <div className="bg-surface border border-line rounded-lg">
+            <Empty icon={<Filter className="size-4" />} title="No documents match" body="Try adjusting your filters." />
           </div>
         ) : (
-          <div className="bg-white border border-[#E8E0D3] rounded-xl overflow-hidden">
-            <table className="w-full text-sm">
-              <thead className="bg-[#F9F9F9] border-b border-[#E8E0D3]">
-                <tr>
-                  <th className="px-5 py-3 text-left text-xs font-medium text-[#8B7F73]">Document</th>
-                  <th className="px-5 py-3 text-left text-xs font-medium text-[#8B7F73]">Type</th>
-                  <th className="px-5 py-3 text-left text-xs font-medium text-[#8B7F73]">Uploaded</th>
-                  <th className="px-5 py-3 text-left text-xs font-medium text-[#8B7F73]">Size</th>
-                  <th className="px-5 py-3 text-left text-xs font-medium text-[#8B7F73]">BOM runs</th>
-                  <th className="px-5 py-3" />
+          <div className="bg-surface border border-line rounded-lg shadow-xs overflow-hidden">
+            <table className="w-full text-[13px]">
+              <thead>
+                <tr className="bg-canvas h-8 text-left">
+                  <th className="px-4 eyebrow font-medium">Document</th>
+                  <th className="px-3 eyebrow font-medium">Type</th>
+                  <th className="px-3 eyebrow font-medium">Uploaded</th>
+                  <th className="px-3 eyebrow font-medium text-right">Size</th>
+                  <th className="px-3 eyebrow font-medium">BOM runs</th>
+                  <th className="px-4" />
                 </tr>
               </thead>
               <tbody>
                 {visibleDocs.map((doc) => (
-                  <tr key={doc.id} className="border-t border-[#F2EDE3] hover:bg-[#FFFCF7] transition-colors group">
-                    <td className="px-5 py-3">
-                      <div className="flex items-center gap-2.5">
-                        <FileText className="w-4 h-4 text-[#A89D91] flex-shrink-0" strokeWidth={1.5} />
-                        <span className="font-medium text-[#2B2824] truncate max-w-xs">{doc.original_name}</span>
-                        <span className="text-[11px] px-1.5 py-0.5 bg-[#F2EDE3] text-[#A89D91] rounded uppercase">
+                  <tr key={doc.id} className="h-10 border-t border-line hover:bg-canvas transition-colors group">
+                    <td className="px-4">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <FileText className="size-3.5 text-ink-4 flex-shrink-0" strokeWidth={1.75} />
+                        <span className="font-medium text-ink truncate max-w-xs">{doc.original_name}</span>
+                        <span className="font-mono text-[10px] px-1 h-4 inline-flex items-center bg-fill border border-line text-ink-3 rounded-sm uppercase">
                           {doc.file_type}
                         </span>
                       </div>
                     </td>
-                    <td className="px-5 py-3">
+                    <td className="px-3">
                       <button
                         onClick={() => setRetagDoc(doc)}
                         className="hover:opacity-70 transition-opacity"
@@ -374,33 +395,32 @@ export function LibraryPage() {
                         <TypeTag docType={doc.doc_type} />
                       </button>
                     </td>
-                    <td className="px-5 py-3 text-[#8B7F73] text-xs">{formatDate(doc.uploaded_at)}</td>
-                    <td className="px-5 py-3 text-[#8B7F73] text-xs">{formatBytes(doc.file_size)}</td>
-                    <td className="px-5 py-3">
+                    <td className="px-3 text-ink-3 text-[12.5px] num">{formatDate(doc.uploaded_at)}</td>
+                    <td className="px-3 text-ink-3 text-[12.5px] num text-right">{formatBytes(doc.file_size)}</td>
+                    <td className="px-3">
                       {doc.bom_run_count > 0 ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-medium border border-emerald-200">
-                          <CheckCircle2 className="w-3 h-3" />
-                          Used by {doc.bom_run_count} run{doc.bom_run_count !== 1 ? 's' : ''}
-                        </span>
+                        <Pill tone="positive" dot>
+                          <span className="num">Used by {doc.bom_run_count} run{doc.bom_run_count !== 1 ? 's' : ''}</span>
+                        </Pill>
                       ) : (
-                        <span className="text-xs text-[#A89D91]">Not yet used</span>
+                        <span className="text-[12px] text-ink-4">Not yet used</span>
                       )}
                     </td>
-                    <td className="px-5 py-3">
-                      <div className="flex items-center gap-1 justify-end opacity-0 group-hover:opacity-100 transition-opacity">
+                    <td className="px-4">
+                      <div className="flex items-center gap-0.5 justify-end opacity-0 group-hover:opacity-100 transition-opacity">
                         <button
                           onClick={() => handleDownload(doc)}
-                          className="p-1.5 rounded hover:bg-[#F2EDE3] text-[#A89D91] hover:text-[#2B2824] transition-colors"
+                          className="size-7 flex items-center justify-center rounded-md hover:bg-fill text-ink-4 hover:text-ink transition-colors"
                           title="Download"
                         >
-                          <Download className="w-3.5 h-3.5" />
+                          <Download className="size-3.5" />
                         </button>
                         <button
                           onClick={() => setDeleting(doc)}
-                          className="p-1.5 rounded hover:bg-[#FEF2F2] text-[#A89D91] hover:text-red-600 transition-colors"
+                          className="size-7 flex items-center justify-center rounded-md hover:bg-negative-soft text-ink-4 hover:text-negative transition-colors"
                           title="Remove"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <Trash2 className="size-3.5" />
                         </button>
                       </div>
                     </td>

@@ -11,7 +11,8 @@ import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Loader2, AlertTriangle } from 'lucide-react';
 import { useApiClient } from '../../api/client';
 import type { BomResearchRun } from '../../api/types';
-import { BomAnalyticsDeck, Squiggle, PAPER } from './BomAnalyticsDeck';
+import { BomAnalyticsDeck } from './BomAnalyticsDeck';
+import { PageHeader, Pill } from './shell/kit';
 
 export function BomAnalyticsPage() {
   const { id } = useParams<{ id: string }>();
@@ -31,59 +32,41 @@ export function BomAnalyticsPage() {
 
   if (runId === null || Number.isNaN(runId)) {
     return (
-      <div className="flex-1 flex items-center justify-center" style={{ background: PAPER.base }}>
-        <div className="text-sm" style={{ color: PAPER.inkSoft }}>Invalid run id.</div>
+      <div className="flex-1 flex items-center justify-center bg-canvas">
+        <div className="text-[13px] text-ink-3">Invalid run id.</div>
       </div>
     );
   }
 
   return (
-    <div className="flex-1 overflow-auto" style={{ background: PAPER.base }}>
-      {/* Header */}
-      <div className="relative" style={{ background: PAPER.highlight, borderBottom: `1px solid ${PAPER.fold}` }}>
-        <div className="max-w-[1400px] mx-auto px-8 py-6 flex items-start justify-between gap-4">
-          <div className="flex items-start gap-3 min-w-0">
-            <button
-              onClick={() => navigate(`/bom/${runId}`)}
-              className="w-9 h-9 rounded-lg flex items-center justify-center transition-colors flex-shrink-0 mt-1"
-              style={{ background: PAPER.card, border: `1px solid ${PAPER.fold}` }}
-              title="Back to run"
-            >
-              <ArrowLeft className="w-4 h-4" strokeWidth={1.5} style={{ color: PAPER.inkSoft }} />
-            </button>
-            <div className="min-w-0">
-              <p className="text-[10px] font-display uppercase tracking-[0.22em]" style={{ color: PAPER.stamp }}>
-                BOM Analytics
-              </p>
-              <h1 className="font-display text-[30px] leading-[1.1] font-medium tracking-tight" style={{ color: PAPER.ink }}>
-                Bill-of-Materials Review
-              </h1>
-              <div className="mt-0.5"><Squiggle width={180} /></div>
-              <p className="text-[12px] italic mt-1.5" style={{ color: PAPER.inkSoft }}>
-                Prepared for Run №{runId} · {new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}
-              </p>
-            </div>
-          </div>
-          <span
-            className="text-[10px] font-display uppercase tracking-[0.2em] px-3 py-1.5 self-start rotate-[-2deg]"
-            style={{ color: PAPER.brick, border: `1.5px solid ${PAPER.brick}`, borderRadius: '3px' }}
+    <div className="flex-1 overflow-auto bg-canvas">
+      <PageHeader
+        eyebrow={
+          <button
+            onClick={() => navigate(`/bom/${runId}`)}
+            className="inline-flex items-center gap-1.5 hover:text-ink transition-colors"
+            title="Back to run"
           >
-            Confidential · Draft
-          </span>
-        </div>
-      </div>
+            <ArrowLeft className="w-3 h-3" strokeWidth={2} />
+            <span className="num">BOM run #{runId}</span>
+          </button>
+        }
+        title="BOM analytics"
+        subtitle={`Spend, supply-base and risk review for run #${runId} · ${new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}`}
+        actions={<Pill tone="neutral">Confidential · Draft</Pill>}
+      />
 
-      <div className="max-w-[1400px] mx-auto px-8 py-8">
+      <div className="max-w-[1400px] mx-auto px-8 py-6">
         {isLoading && (
-          <div className="flex items-center justify-center py-24 gap-2">
-            <Loader2 className="w-4 h-4 animate-spin" style={{ color: PAPER.inkSoft }} />
-            <span className="text-sm" style={{ color: PAPER.inkSoft }}>Loading run data…</span>
+          <div className="flex items-center justify-center py-24 gap-2 text-[13px] text-ink-3">
+            <Loader2 className="w-4 h-4 animate-spin" />
+            Loading run data…
           </div>
         )}
         {error && (
-          <div className="rounded-[10px] p-4 flex items-start gap-3" style={{ background: 'rgba(182, 63, 42, 0.08)', border: `1.5px solid ${PAPER.brick}` }}>
-            <AlertTriangle className="w-5 h-5 flex-shrink-0 mt-0.5" style={{ color: PAPER.brick }} />
-            <p className="text-sm" style={{ color: PAPER.ink }}>Could not load this run.</p>
+          <div className="rounded-lg border border-negative-line bg-negative-soft px-4 py-3 flex items-center gap-2.5">
+            <AlertTriangle className="w-4 h-4 shrink-0 text-negative" />
+            <p className="text-[13px] text-ink">Could not load this run.</p>
           </div>
         )}
         {run && <BomAnalyticsDeck run={run} />}
