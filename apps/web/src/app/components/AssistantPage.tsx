@@ -164,7 +164,7 @@ export function AssistantPage({ initialSessionId }: AssistantPageProps) {
     <PageHeader
       eyebrow="Assistant"
       title="Ask Orbit"
-      subtitle="Questions about your parts, costs and suppliers, answered from your files, BOMs and past quotes. Every answer lists its sources."
+      subtitle="Ask about parts, costs and suppliers. Answers come from your files, BOMs and past quotes, with sources."
       actions={sessionId ? <Pill tone="neutral">Session {sessionId.slice(0, 8)}</Pill> : undefined}
     />
   );

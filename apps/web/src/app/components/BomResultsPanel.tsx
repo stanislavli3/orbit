@@ -281,13 +281,13 @@ function ResultsTable({ run }: { run: BomResearchRun }) {
           <thead className="bg-canvas border-b border-line">
             <tr className="h-8 text-left">
               <th className="px-3 w-12"><SortButton label="#" sortKey="index" activeSort={sort} onClick={toggleSort} /></th>
-              <th className="px-3"><SortButton label="Part Name" sortKey="part_name" activeSort={sort} onClick={toggleSort} /></th>
+              <th className="px-3"><SortButton label="Part" sortKey="part_name" activeSort={sort} onClick={toggleSort} /></th>
               <th className="px-3"><SortButton label="Material" sortKey="material" activeSort={sort} onClick={toggleSort} /></th>
               <th className="px-3 text-right w-16"><SortButton label="Qty" sortKey="quantity" activeSort={sort} onClick={toggleSort} align="right" /></th>
-              <th className="px-3 text-right w-32"><SortButton label="Best Unit Cost" sortKey="unit_cost" activeSort={sort} onClick={toggleSort} align="right" /></th>
-              <th className="px-3 text-right w-32"><SortButton label="Extended Cost" sortKey="extended_cost" activeSort={sort} onClick={toggleSort} align="right" /></th>
+              <th className="px-3 text-right w-32"><SortButton label="Best unit cost" sortKey="unit_cost" activeSort={sort} onClick={toggleSort} align="right" /></th>
+              <th className="px-3 text-right w-32"><SortButton label="Extended cost" sortKey="extended_cost" activeSort={sort} onClick={toggleSort} align="right" /></th>
               <th className="px-3"><SortButton label="Supplier" sortKey="supplier" activeSort={sort} onClick={toggleSort} /></th>
-              <th className="px-3 text-right w-24"><SortButton label="Lead Time" sortKey="lead_time" activeSort={sort} onClick={toggleSort} align="right" /></th>
+              <th className="px-3 text-right w-24"><SortButton label="Lead time" sortKey="lead_time" activeSort={sort} onClick={toggleSort} align="right" /></th>
               <th className="px-3 w-32"><SortButton label="Status" sortKey="status" activeSort={sort} onClick={toggleSort} /></th>
               <th className="px-3 w-12"><span className="sr-only">Expand</span></th>
             </tr>
@@ -353,10 +353,10 @@ function ResultsTable({ run }: { run: BomResearchRun }) {
                               <thead className="bg-canvas border-b border-line">
                                 <tr className="h-8 text-left">
                                   <th className="eyebrow font-medium px-3">Supplier</th>
-                                  <th className="eyebrow font-medium px-3 text-right w-28">Unit Price</th>
+                                  <th className="eyebrow font-medium px-3 text-right w-28">Unit price</th>
                                   <th className="eyebrow font-medium px-3 text-right w-20">MOQ</th>
-                                  <th className="eyebrow font-medium px-3 text-right w-24">Lead Time</th>
-                                  <th className="eyebrow font-medium px-3 text-right w-28">Tooling Cost</th>
+                                  <th className="eyebrow font-medium px-3 text-right w-24">Lead time</th>
+                                  <th className="eyebrow font-medium px-3 text-right w-28">Tooling cost</th>
                                   <th className="eyebrow font-medium px-3">Notes</th>
                                 </tr>
                               </thead>
@@ -409,7 +409,7 @@ export function BomResultsPanel({ runs, selectedRun, selectedRunId, onSelectRun 
       const res = await apiFetch(`/api/bom/runs/${selectedRunId}/excel/`);
       if (!res.ok) {
         const error = await res.json().catch(() => ({}));
-        throw new Error(error.detail ?? 'Failed to load Excel metadata');
+        throw new Error(error.detail ?? "Couldn't load Excel metadata");
       }
       return res.json();
     },
@@ -427,7 +427,7 @@ export function BomResultsPanel({ runs, selectedRun, selectedRunId, onSelectRun 
       const payload = (await res.json()) as BomExcelDownloadResponse;
       window.open(payload.url, '_blank', 'noopener');
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Failed to open Excel report');
+      toast.error(error instanceof Error ? error.message : "Couldn't open Excel report");
     }
   }
 

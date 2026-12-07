@@ -70,12 +70,12 @@ export function ConnectedSourcesPanel({ projectId }: { projectId: string }) {
         body: JSON.stringify({ kind, config }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data?.error ?? `Failed (${res.status})`);
+      if (!res.ok) throw new Error(data?.error ?? `Request failed (${res.status})`);
       setLocation('');
       await refresh();
       await indexNow(data.id);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to add source');
+      toast.error(err instanceof Error ? err.message : "Couldn't add source");
     } finally {
       setAdding(false);
     }
@@ -84,7 +84,7 @@ export function ConnectedSourcesPanel({ projectId }: { projectId: string }) {
   const removeSource = async (s: ConnectedSource) => {
     if (!window.confirm(`Disconnect "${s.name}"? Indexed entries are removed from Orbit; the original files are not touched.`)) return;
     const res = await apiFetch(`/api/files/sources/${s.id}/`, { method: 'DELETE' });
-    if (!res.ok && res.status !== 204) toast.error(`Failed (${res.status})`);
+    if (!res.ok && res.status !== 204) toast.error(`Request failed (${res.status})`);
     await refresh();
   };
 

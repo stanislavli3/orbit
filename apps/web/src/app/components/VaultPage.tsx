@@ -98,7 +98,7 @@ export function VaultPage() {
       await queryClient.invalidateQueries({ queryKey: ['projects'] });
       setRenameProject(null);
     } catch (err) {
-      setRenameError(err instanceof Error ? err.message : 'Failed to rename project');
+      setRenameError(err instanceof Error ? err.message : "Couldn't rename project");
     } finally {
       setRenaming(false);
     }
@@ -135,7 +135,7 @@ export function VaultPage() {
       setProjectName('');
       setProjectDesc('');
     } catch (err) {
-      setCreateError(err instanceof Error ? err.message : 'Failed to create project');
+      setCreateError(err instanceof Error ? err.message : "Couldn't create project");
     } finally {
       setSubmitting(false);
     }
@@ -147,7 +147,7 @@ export function VaultPage() {
     <div className="flex-1 flex flex-col h-full overflow-hidden bg-canvas">
       <PageHeader
         title="Projects"
-        subtitle="Upload, store, and analyze engineering files and their extracted profiles."
+        subtitle="Drawings, CAD files and the parts Orbit reads from them, grouped by program."
         actions={
           <Btn variant="primary" onClick={() => setDialogOpen(true)}>
             <Plus className="size-3.5" strokeWidth={2} />
@@ -230,8 +230,8 @@ export function VaultPage() {
             {isError && (
               <Empty
                 icon={<Folder className="size-4 text-negative" strokeWidth={1.75} />}
-                title="Failed to load projects"
-                body="Check that the API server is running on port 8000."
+                title="Couldn't load projects"
+                body="Orbit couldn't reach the server. Refresh the page or try again in a minute."
               />
             )}
 
@@ -241,7 +241,7 @@ export function VaultPage() {
                   <Empty
                     icon={<Users className="size-4" strokeWidth={1.75} />}
                     title="No shared projects yet"
-                    body="Projects shared with you will appear here."
+                    body="Projects your teammates share with you show up here."
                   />
                 );
               }
@@ -259,7 +259,7 @@ export function VaultPage() {
                   <Empty
                     icon={<FolderOpen className="size-4" strokeWidth={1.75} />}
                     title="No projects yet"
-                    body="Create your first project to start uploading engineering files and extracting metadata."
+                    body="Create a project and drop in a STEP file or PDF drawing. Orbit turns it into a costed parts list."
                     action={
                       <Btn variant="primary" onClick={() => setDialogOpen(true)}>
                         <Plus className="size-3.5" strokeWidth={2} />
@@ -432,7 +432,7 @@ export function VaultPage() {
                 value={projectName}
                 onChange={(e) => setProjectName(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && handleCreateProject()}
-                placeholder="e.g. Gearbox Assembly Rev B"
+                placeholder="e.g. Gearbox assembly, Rev B"
                 autoFocus
                 className={inputCls}
               />

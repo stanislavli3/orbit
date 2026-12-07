@@ -160,7 +160,7 @@ function CostReduction({ rowId }: { rowId: number }) {
     try {
       const res = await apiFetch(`/api/parts/cost-reduction/${rowId}/?target=0.10`);
       const body = await res.json();
-      if (!res.ok) throw new Error(body.detail ?? 'Failed to find savings');
+      if (!res.ok) throw new Error(body.detail ?? "Couldn't find savings");
       setData(body);
     } catch (e) {
       setError((e as Error).message);
@@ -456,7 +456,7 @@ export function QuickEstimateCard() {
     queryKey: ['projects'],
     queryFn: async () => {
       const res = await apiFetch('/api/projects/');
-      if (!res.ok) throw new Error('Failed to load projects');
+      if (!res.ok) throw new Error("Couldn't load projects");
       return res.json();
     },
   });

@@ -76,10 +76,10 @@ export function BomRunPage() {
             title="Back to BOM runs"
           >
             <ArrowLeft className="w-3 h-3" strokeWidth={2} />
-            BOM Agent
+            Parts &amp; BOMs
           </button>
         }
-        title={<span className="num">BOM Run #{runId}</span>}
+        title={<span className="num">BOM run #{runId}</span>}
         subtitle={
           <span className="flex items-center gap-2.5 flex-wrap">
             {chip && (

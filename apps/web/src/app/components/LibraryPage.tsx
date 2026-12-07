@@ -168,7 +168,7 @@ export function LibraryPage() {
     queryKey: ['library'],
     queryFn: async () => {
       const res = await apiFetch('/api/library/documents/');
-      if (!res.ok) throw new Error('Failed to load library');
+      if (!res.ok) throw new Error("Couldn't load library");
       return res.json();
     },
   });
@@ -236,7 +236,7 @@ export function LibraryPage() {
       if (!res.ok && res.status !== 204) throw new Error('Delete failed');
     },
     onSuccess: () => { toast.success('Document removed.'); invalidate(); setDeleting(null); },
-    onError: () => toast.error('Failed to remove document.'),
+    onError: () => toast.error("Couldn't remove document."),
   });
 
   async function handleRetag(docType: LibraryDocType) {
@@ -247,11 +247,11 @@ export function LibraryPage() {
         method: 'PATCH',
         body: JSON.stringify({ doc_type: docType }),
       });
-      if (!res.ok) throw new Error('Failed to update tag');
+      if (!res.ok) throw new Error("Couldn't update tag");
       toast.success('Document type updated.');
       invalidate();
     } catch {
-      toast.error('Failed to update document type.');
+      toast.error("Couldn't update document type.");
     } finally {
       setRetagging(false);
       setRetagDoc(null);
@@ -273,8 +273,8 @@ export function LibraryPage() {
     <div className="flex-1 flex flex-col h-full bg-canvas">
       <PageHeader
         eyebrow="Workspace"
-        title="Knowledge Base"
-        subtitle="Reference documents the BOM research agent checks before going to the web: AVLs, material specs, compliance, past BOMs."
+        title="Library"
+        subtitle="AVLs, material specs, compliance docs and past BOMs. Orbit checks these before it searches the web."
         actions={
           <Btn variant="primary" onClick={() => fileRef.current?.click()}>
             <Upload className="size-3.5" />
@@ -353,13 +353,13 @@ export function LibraryPage() {
           <div className="bg-surface border border-line rounded-lg">
             <Empty
               icon={<BookOpen className="size-4" />}
-              title="Knowledge Base is empty"
-              body="Add your AVL, material specs, compliance docs, and supplier scorecards. The BOM agent will reference them automatically before searching the web."
+              title="Your library is empty"
+              body="Add your AVL, material specs and supplier scorecards. Orbit cites them before anything from the web."
             />
           </div>
         ) : visibleDocs.length === 0 ? (
           <div className="bg-surface border border-line rounded-lg">
-            <Empty icon={<Filter className="size-4" />} title="No documents match" body="Try adjusting your filters." />
+            <Empty icon={<Filter className="size-4" />} title="No documents match" body="Try a different type or search." />
           </div>
         ) : (
           <div className="bg-surface border border-line rounded-lg shadow-xs overflow-hidden">

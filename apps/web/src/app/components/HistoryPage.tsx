@@ -89,7 +89,7 @@ export function HistoryPage() {
       <PageHeader
         eyebrow="Workspace"
         title="History"
-        subtitle="File uploads, JSON exports and chat sessions across your workspace."
+        subtitle="Uploads, exports and chats across your workspace."
       />
 
       <div className="flex-1 overflow-auto">
@@ -156,7 +156,7 @@ export function HistoryPage() {
                 {isError && (
                   <tr className="border-t border-line">
                     <td colSpan={5} className="py-12 text-center text-negative text-[12.5px]">
-                      Failed to load history.
+                      Couldn't load history.
                     </td>
                   </tr>
                 )}
@@ -164,7 +164,7 @@ export function HistoryPage() {
                 {!isLoading && !isError && filtered.length === 0 && (
                   <tr className="border-t border-line">
                     <td colSpan={5}>
-                      <Empty icon={<Inbox className="size-4" />} title="No activity found" body="Uploads, exports and chats will show up here." />
+                      <Empty icon={<Inbox className="size-4" />} title="No activity yet" body="Uploads, exports and chats show up here as they happen." />
                     </td>
                   </tr>
                 )}

@@ -155,7 +155,7 @@ export function QuoteCheckPage() {
           </button>
         }
         title="Quote check"
-        subtitle="Orbit's should-cost range next to the price you actually got, for every line. Quotes far outside the range are where a spec question or a negotiation is worth having."
+        subtitle="Should-cost range against the price you were quoted, line by line. Outliers are where to push back or recheck the spec."
         actions={
           <>
             <Btn variant="secondary" onClick={() => navigate(`/handoff/${bomId}`)}>

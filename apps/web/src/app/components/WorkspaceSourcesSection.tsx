@@ -31,7 +31,7 @@ export function WorkspaceSourcesSection() {
     queryKey: ['workspace-sources'],
     queryFn: async () => {
       const res = await apiFetch('/api/parts/sources/');
-      if (!res.ok) throw new Error('Failed to load sources');
+      if (!res.ok) throw new Error("Couldn't load sources");
       return res.json();
     },
   });
@@ -40,7 +40,7 @@ export function WorkspaceSourcesSection() {
     queryKey: ['supplier-settings'],
     queryFn: async () => {
       const res = await apiFetch('/api/parts/suppliers/');
-      if (!res.ok) throw new Error('Failed to load suppliers');
+      if (!res.ok) throw new Error("Couldn't load suppliers");
       return res.json();
     },
   });

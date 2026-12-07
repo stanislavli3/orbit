@@ -58,7 +58,7 @@ export function SignInPage() {
       const clerkErr = err as { errors?: Array<{ longMessage?: string; message?: string }> };
       const msg = clerkErr?.errors?.[0]?.longMessage
         ?? clerkErr?.errors?.[0]?.message
-        ?? (err instanceof Error ? err.message : 'Something went wrong. Please try again.');
+        ?? (err instanceof Error ? err.message : 'Something went wrong. Try again.');
       setError(msg);
       setGoogleLoading(false);
     }

@@ -24,7 +24,7 @@ export function CostImportCard({
     queryKey: [queryKey],
     queryFn: async () => {
       const res = await apiFetch(endpoint);
-      if (!res.ok) throw new Error('Failed to load imports');
+      if (!res.ok) throw new Error("Couldn't load imports");
       return res.json();
     },
   });

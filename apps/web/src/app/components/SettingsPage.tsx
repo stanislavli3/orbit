@@ -407,7 +407,7 @@ function TeamContactsSection() {
       const params = new URLSearchParams();
       if (search) params.set('search', search);
       const res = await apiFetch(`/api/team/contacts/?${params}`);
-      if (!res.ok) throw new Error('Failed to load contacts');
+      if (!res.ok) throw new Error("Couldn't load contacts");
       return res.json();
     },
   });
@@ -419,7 +419,7 @@ function TeamContactsSection() {
       const res = await apiFetch('/api/team/contacts/', { method: 'POST', body: JSON.stringify(data) });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.email?.[0] ?? err.detail ?? 'Failed to add contact');
+        throw new Error(err.email?.[0] ?? err.detail ?? "Couldn't add contact");
       }
     },
     onSuccess: () => { toast.success('Contact added.'); invalidate(); },
@@ -431,7 +431,7 @@ function TeamContactsSection() {
       const res = await apiFetch(`/api/team/contacts/${id}/`, { method: 'PATCH', body: JSON.stringify(data) });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.email?.[0] ?? err.detail ?? 'Failed to update contact');
+        throw new Error(err.email?.[0] ?? err.detail ?? "Couldn't update contact");
       }
     },
     onSuccess: () => { toast.success('Contact updated.'); invalidate(); },
@@ -441,7 +441,7 @@ function TeamContactsSection() {
   const deleteMutation = useMutation({
     mutationFn: async (id: number) => {
       const res = await apiFetch(`/api/team/contacts/${id}/`, { method: 'DELETE' });
-      if (!res.ok) throw new Error('Failed to delete contact');
+      if (!res.ok) throw new Error("Couldn't delete contact");
     },
     onSuccess: () => { toast.success('Contact removed.'); invalidate(); setDeleting(null); },
     onError: (e: Error) => toast.error(e.message),
@@ -619,7 +619,7 @@ export function SettingsPage() {
     queryKey: ['gmail-credential'],
     queryFn: async () => {
       const res = await apiFetch('/api/team/gmail/credential/');
-      if (!res.ok) throw new Error('Failed to load Gmail credential status');
+      if (!res.ok) throw new Error("Couldn't load Gmail credential status");
       return res.json();
     },
   });
@@ -657,7 +657,7 @@ export function SettingsPage() {
       setProfileSuccess(true);
       setTimeout(() => setProfileSuccess(false), 2000);
     } catch {
-      setProfileError('Failed to save. Please try again.');
+      setProfileError("Couldn't save. Try again.");
     } finally {
       setProfileSaving(false);
     }
@@ -675,7 +675,7 @@ export function SettingsPage() {
       setWorkspaceSuccess(true);
       setTimeout(() => setWorkspaceSuccess(false), 2000);
     } catch {
-      setWorkspaceError('Failed to save. Please try again.');
+      setWorkspaceError("Couldn't save. Try again.");
     } finally {
       setWorkspaceSaving(false);
     }
@@ -691,11 +691,11 @@ export function SettingsPage() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(data.detail ?? 'Failed to start Gmail connection.');
+        throw new Error(data.detail ?? "Couldn't start Gmail connection.");
       }
       window.location.assign((data as GmailOAuthStartResponse).auth_url);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Failed to start Gmail connection.');
+      toast.error(error instanceof Error ? error.message : "Couldn't start Gmail connection.");
       setGmailActionLoading(false);
     }
   }
@@ -706,12 +706,12 @@ export function SettingsPage() {
       const res = await apiFetch('/api/team/gmail/credential/', { method: 'DELETE' });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        throw new Error(data.detail ?? 'Failed to disconnect Gmail.');
+        throw new Error(data.detail ?? "Couldn't disconnect Gmail.");
       }
       await queryClient.invalidateQueries({ queryKey: ['gmail-credential'] });
       toast.success('Gmail disconnected.');
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Failed to disconnect Gmail.');
+      toast.error(error instanceof Error ? error.message : "Couldn't disconnect Gmail.");
     } finally {
       setGmailActionLoading(false);
     }
@@ -721,7 +721,7 @@ export function SettingsPage() {
 
   return (
     <div className="flex-1 flex flex-col h-full bg-canvas">
-      <PageHeader eyebrow="Account" title="Settings" subtitle="Your account, workspace, integrations, team and data sources." />
+      <PageHeader eyebrow="Account" title="Settings" subtitle="Account, workspace, integrations, team and data sources." />
 
       <div className="flex-1 overflow-y-auto">
         <div className="max-w-[920px] mx-auto px-8 pb-10 divide-y divide-line">
@@ -730,7 +730,7 @@ export function SettingsPage() {
           <section className="py-6">
             <SectionHead
               title="Profile"
-              description="Your personal information and account details."
+              description="How you appear to your team."
               actions={
                 <>
                   {profileError && <p className="text-[12px] text-negative">{profileError}</p>}
@@ -832,21 +832,21 @@ export function SettingsPage() {
 
           {/* ── API & Integrations ───────────────────────────────── */}
           <section className="py-6">
-            <SectionHead title="API & Integrations" description="Status of external services connected to Orbit." />
+            <SectionHead title="Integrations" description="Services Orbit connects to, and whether they're live." />
             <div className="bg-surface border border-line rounded-lg shadow-xs px-4">
-              <FieldRow label="Anthropic AI" description="Powers metadata extraction and the assistant.">
+              <FieldRow label="Anthropic" description="Reads your files and answers questions in Ask Orbit.">
                 {health ? (
-                  <StatusBadge ok={health.anthropic} label="Anthropic AI" />
+                  <StatusBadge ok={health.anthropic} label="Anthropic" />
                 ) : (
                   <span className="text-[12px] text-ink-4">Checking…</span>
                 )}
               </FieldRow>
 
-              <FieldRow label="Clerk Auth" description="Handles authentication and user sessions.">
-                <StatusBadge ok={!!user} label="Clerk Auth" />
+              <FieldRow label="Clerk" description="Sign-in and sessions.">
+                <StatusBadge ok={!!user} label="Clerk" />
               </FieldRow>
 
-              <FieldRow label="Gmail BOM Sender" description="Authorize Orbit to send BOM follow-ups from your Gmail and detect replies.">
+              <FieldRow label="Gmail" description="Authorize Orbit to send BOM follow-ups from your Gmail and detect replies.">
                 <div className="w-[420px] rounded-md border border-line bg-canvas px-3 py-2.5">
                   <div className="flex items-start justify-between gap-4">
                     <div className="space-y-1 min-w-0">
@@ -896,7 +896,7 @@ export function SettingsPage() {
 
           {/* ── Danger Zone ──────────────────────────────────────── */}
           <section className="py-6">
-            <SectionHead title="Danger zone" description="Irreversible actions for your account." danger />
+            <SectionHead title="Danger zone" description="These can't be undone." danger />
             <div className="bg-surface border border-negative-line rounded-lg shadow-xs px-4">
               <FieldRow label="Sign out" description="End your current session on this device.">
                 <button onClick={() => signOut({ redirectUrl: '/signin' })} className={BTN_SECONDARY}>

@@ -284,7 +284,7 @@ export function BomEmailPanel({
     queryFn: async () => {
       const response = await apiFetch(`/api/bom/runs/${runId}/emails/`);
       if (!response.ok) {
-        throw new Error('Failed to load BOM emails');
+        throw new Error("Couldn't load BOM emails");
       }
       return response.json();
     },
@@ -331,7 +331,7 @@ export function BomEmailPanel({
           });
           if (!response.ok) {
             const error = await response.json().catch(() => ({}));
-            throw new Error(error.detail ?? 'Failed to generate email drafts');
+            throw new Error(error.detail ?? "Couldn't generate email drafts");
           }
           const payload = (await response.json()) as TeamRequestDraftResponse;
           const matching =
@@ -352,7 +352,7 @@ export function BomEmailPanel({
           }
         }
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : 'Failed to open draft composer');
+        toast.error(error instanceof Error ? error.message : "Couldn't open draft composer");
       } finally {
         onComposerTriggerHandled();
       }
@@ -388,7 +388,7 @@ export function BomEmailPanel({
       });
       if (!response.ok) {
         const error = await response.json().catch(() => ({}));
-        throw new Error(error.detail ?? 'Failed to save draft');
+        throw new Error(error.detail ?? "Couldn't save draft");
       }
       return response.json() as Promise<TeamRequest>;
     },
@@ -412,34 +412,34 @@ export function BomEmailPanel({
   async function handleApprove() {
     if (!selectedRequest || runId == null) return;
     try {
-      await postAction(`/api/bom/runs/${runId}/emails/${selectedRequest.id}/approve/`, 'Failed to approve draft');
+      await postAction(`/api/bom/runs/${runId}/emails/${selectedRequest.id}/approve/`, "Couldn't approve draft");
       toast.success('Draft approved.');
       await queryClient.invalidateQueries({ queryKey: ['bom-emails', runId] });
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Failed to approve draft');
+      toast.error(error instanceof Error ? error.message : "Couldn't approve draft");
     }
   }
 
   async function handleApproveAll() {
     if (runId == null) return;
     try {
-      const response = await postAction(`/api/bom/runs/${runId}/emails/approve-all/`, 'Failed to approve all drafts');
+      const response = await postAction(`/api/bom/runs/${runId}/emails/approve-all/`, "Couldn't approve all drafts");
       const payload = (await response.json()) as TeamRequestApproveAllResponse;
       toast.success(`Approved ${payload.approved_count} draft${payload.approved_count === 1 ? '' : 's'}.`);
       await queryClient.invalidateQueries({ queryKey: ['bom-emails', runId] });
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Failed to approve all drafts');
+      toast.error(error instanceof Error ? error.message : "Couldn't approve all drafts");
     }
   }
 
   async function handleSend() {
     if (!selectedRequest || runId == null) return;
     try {
-      await postAction(`/api/bom/runs/${runId}/emails/${selectedRequest.id}/send/`, 'Failed to send email');
+      await postAction(`/api/bom/runs/${runId}/emails/${selectedRequest.id}/send/`, "Couldn't send email");
       toast.success('Email sent.');
       await queryClient.invalidateQueries({ queryKey: ['bom-emails', runId] });
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Failed to send email');
+      toast.error(error instanceof Error ? error.message : "Couldn't send email");
     }
   }
 
@@ -451,28 +451,28 @@ export function BomEmailPanel({
       });
       if (!response.ok && response.status !== 204) {
         const error = await response.json().catch(() => ({}));
-        throw new Error(error.detail ?? 'Failed to discard draft');
+        throw new Error(error.detail ?? "Couldn't discard draft");
       }
       toast.success('Draft discarded.');
       setComposerOpen(false);
       setSelectedRequestId(null);
       await queryClient.invalidateQueries({ queryKey: ['bom-emails', runId] });
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Failed to discard draft');
+      toast.error(error instanceof Error ? error.message : "Couldn't discard draft");
     }
   }
 
   async function handleFollowUp(requestId: number) {
     if (runId == null) return;
     try {
-      const response = await postAction(`/api/bom/runs/${runId}/emails/${requestId}/follow-up/`, 'Failed to generate follow-up');
+      const response = await postAction(`/api/bom/runs/${runId}/emails/${requestId}/follow-up/`, "Couldn't generate follow-up");
       const payload = (await response.json()) as TeamRequest;
       setSelectedRequestId(payload.id);
       setComposerOpen(true);
       toast.success('Follow-up draft generated. Approve it before sending.');
       await queryClient.invalidateQueries({ queryKey: ['bom-emails', runId] });
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Failed to generate follow-up');
+      toast.error(error instanceof Error ? error.message : "Couldn't generate follow-up");
     }
   }
 

@@ -143,7 +143,7 @@ export function AppSidebar() {
       setProjectDesc("");
       if (created?.id) navigate(`/project/${created.id}`);
     } catch (err) {
-      setCreateError(err instanceof Error ? err.message : "Failed to create project");
+      setCreateError(err instanceof Error ? err.message : "Couldn't create project");
     } finally {
       setSubmitting(false);
     }

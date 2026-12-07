@@ -158,7 +158,7 @@ export function BomQuestionsPanel({ runId, onClose, onComplete, onDraftEmail }: 
     queryKey: ['bom-questions', runId],
     queryFn: async () => {
       const res = await apiFetch(`/api/bom/runs/${runId}/questions/`);
-      if (!res.ok) throw new Error('Failed to load questions');
+      if (!res.ok) throw new Error("Couldn't load questions");
       return res.json();
     },
   });
@@ -182,12 +182,12 @@ export function BomQuestionsPanel({ runId, onClose, onComplete, onDraftEmail }: 
       });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.detail ?? 'Failed to submit answers');
+        throw new Error(err.detail ?? "Couldn't submit answers");
       }
       return res.json() as Promise<BomResearchRun>;
     },
     onSuccess: (run) => {
-      toast.success('BOM research started — watch it live!');
+      toast.success('BOM research started');
       onComplete(run);
     },
     onError: (e: Error) => toast.error(e.message),
@@ -262,7 +262,7 @@ export function BomQuestionsPanel({ runId, onClose, onComplete, onDraftEmail }: 
           )}
 
           {isError && (
-            <p className="text-sm text-red-600">Failed to load questions. Please close and try again.</p>
+            <p className="text-sm text-red-600">Couldn't load questions. Please close and try again.</p>
           )}
 
           {!isLoading && !isError && total === 0 && (

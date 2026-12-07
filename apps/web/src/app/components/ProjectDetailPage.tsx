@@ -439,11 +439,11 @@ function FileRow({ file, apiFetch, projectId }: { file: FileLike; apiFetch: Retu
       const res = await apiFetch(`/api/files/${file.id}/extract/`, { method: 'POST' });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        throw new Error(err?.error ?? `Failed (${res.status})`);
+        throw new Error(err?.error ?? `Request failed (${res.status})`);
       }
       await queryClient.invalidateQueries({ queryKey: ['project-files', projectId] });
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to start extraction');
+      toast.error(err instanceof Error ? err.message : "Couldn't start extraction");
     } finally {
       setExtracting(false);
     }
@@ -459,12 +459,12 @@ function FileRow({ file, apiFetch, projectId }: { file: FileLike; apiFetch: Retu
       });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.detail ?? 'Failed to add to Library');
+        throw new Error(err.detail ?? "Couldn't add to library");
       }
       toast.success(`"${file.original_name}" added to Library.`);
       queryClient.invalidateQueries({ queryKey: ['library'] });
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to add to Library');
+      toast.error(err instanceof Error ? err.message : "Couldn't add to library");
     } finally {
       setPromoting(false);
       setShowPromoteModal(false);
@@ -717,11 +717,11 @@ function ExtractionRunCard({ file, apiFetch, projectId }: { file: FileLike; apiF
       const res = await apiFetch(`/api/files/${file.id}/extract/`, { method: 'POST' });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        throw new Error(err?.error ?? `Failed (${res.status})`);
+        throw new Error(err?.error ?? `Request failed (${res.status})`);
       }
       await queryClient.invalidateQueries({ queryKey: ['project-files', projectId] });
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to start extraction');
+      toast.error(err instanceof Error ? err.message : "Couldn't start extraction");
     } finally {
       setExtracting(false);
     }
@@ -1064,7 +1064,7 @@ export function ProjectDetailPage() {
                   });
                   if (!res.ok) {
                     const err = await res.json();
-                    throw new Error(err.detail ?? 'Failed to start BOM run');
+                    throw new Error(err.detail ?? "Couldn't start BOM run");
                   }
                   const run: BomResearchRun = await res.json();
                   setBomRunId(run.id);
@@ -1072,7 +1072,7 @@ export function ProjectDetailPage() {
                   await queryClient.invalidateQueries({ queryKey: ['bom-runs', id] });
                   setBomPanelOpen(true);
                 } catch (err) {
-                  toast.error(err instanceof Error ? err.message : 'Failed to start BOM run');
+                  toast.error(err instanceof Error ? err.message : "Couldn't start BOM run");
                 } finally {
                   setBomStarting(false);
                 }
@@ -1367,7 +1367,7 @@ export function ProjectDetailPage() {
 
               {filesError && (
                 <div className="px-4 py-8 text-center">
-                  <p className="text-[13px] text-negative">Failed to load files.</p>
+                  <p className="text-[13px] text-negative">Couldn't load files.</p>
                 </div>
               )}
 

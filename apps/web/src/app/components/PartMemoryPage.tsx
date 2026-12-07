@@ -257,7 +257,7 @@ export function PartMemoryPage() {
         <PageHeader
           eyebrow="Workspace"
           title="Part memory"
-          subtitle="Every part your team has bought or been quoted, with what you paid and who quoted it. Orbit prices new parts from this, and it only gets sharper with every quote."
+          subtitle="Every part you've bought or been quoted: what you paid and who quoted it. Each new quote sharpens the next estimate."
           actions={
             <Btn variant="secondary" onClick={() => navigate('/estimate')}>
               Import past quotes

@@ -132,11 +132,11 @@ function ExtractionRunCard({ file, apiFetch, queryClient }: {
       const res = await apiFetch(`/api/files/${file.id}/extract/`, { method: 'POST' });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        throw new Error(err?.error ?? `Failed (${res.status})`);
+        throw new Error(err?.error ?? `Request failed (${res.status})`);
       }
       await queryClient.invalidateQueries({ queryKey: ['all-files'] });
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to start extraction');
+      toast.error(err instanceof Error ? err.message : "Couldn't start extraction");
     } finally {
       setExtracting(false);
     }
@@ -302,7 +302,7 @@ export function ExtractionRunsPage() {
     <div className="flex-1 flex flex-col h-full overflow-hidden bg-canvas">
       <PageHeader
         eyebrow="Files"
-        title="Extraction Runs"
+        title="Extraction runs"
         subtitle={
           <span className="num">
             {allFiles.length} file{allFiles.length !== 1 ? 's' : ''} across all projects
