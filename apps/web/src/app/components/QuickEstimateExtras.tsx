@@ -4,6 +4,7 @@ import { Loader2, Printer } from 'lucide-react';
 import { useApiClient } from '../../api/client';
 import type { CallSheet, HandoffStepKey, HandoffSummary, HandoffTimeline, PartComparison } from '../../api/types';
 import { Dialog, DialogContent, DialogTitle } from './ui/dialog';
+import { Btn, Pill } from './shell/kit';
 
 function useJson<T>(key: unknown[], path: string | null) {
   const apiFetch = useApiClient();
@@ -30,6 +31,9 @@ function printNode(node: HTMLElement | null, title: string) {
   w.print();
 }
 
+const SELECT =
+  'h-7 px-2 bg-surface border border-line rounded-md text-[12px] text-ink hover:border-line-strong focus:outline-none focus:border-brand focus:ring-2 focus:ring-brand/15';
+
 /** SCRUM-71: what to say and ask when phoning a shortlisted supplier about one BOM line. */
 export function CallSheetDialog({ rowId, supplierId, onClose }: { rowId: number; supplierId: number; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -40,63 +44,66 @@ export function CallSheetDialog({ rowId, supplierId, onClose }: { rowId: number;
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
-        <DialogTitle>Call sheet</DialogTitle>
-        {isLoading && <Loader2 className="w-4 h-4 animate-spin" />}
-        {error && <p className="text-sm text-[#DC2626]">{(error as Error).message}</p>}
+        <DialogTitle className="text-[15px] font-semibold text-ink">Call sheet</DialogTitle>
+        {isLoading && <Loader2 className="w-4 h-4 animate-spin text-ink-3" />}
+        {error && <p className="text-[13px] text-negative">{(error as Error).message}</p>}
         {data && (
           <>
-            <div ref={ref} className="text-sm text-[#2B2824] space-y-3">
+            <div ref={ref} className="text-[13px] text-ink space-y-4">
               <div>
-                <h2 className="font-semibold">{data.supplier.name}</h2>
-                <p>Contact: {data.supplier.contact_email}</p>
-                <p className="text-[#8B7F73]">
+                <h2 className="text-[15px] font-semibold tracking-normal">{data.supplier.name}</h2>
+                <p className="text-ink-2">Contact: {data.supplier.contact_email}</p>
+                <p className="text-[12px] text-ink-3">
                   {data.supplier.approval}
                   {data.supplier.certifications && ` · ${data.supplier.certifications}`}
                 </p>
               </div>
               <div>
-                <h3 className="font-medium">Part ({data.bom_reference} line {data.line_no})</h3>
-                <p>{data.part_summary}</p>
+                <h3 className="eyebrow mb-1">Part ({data.bom_reference} line {data.line_no})</h3>
+                <p className="text-ink-2">{data.part_summary}</p>
               </div>
               <div>
-                <h3 className="font-medium">Quote-critical specs</h3>
-                <table className="w-full text-xs">
+                <h3 className="eyebrow mb-1.5">Quote-critical specs</h3>
+                <table className="w-full text-[12.5px] border border-line rounded-md">
                   <tbody>
                     {data.specs.map((s) => (
-                      <tr key={s.label} className="border-t border-[#F2EDE3]">
-                        <td className="py-1 pr-3 text-[#8B7F73]">{s.label}</td>
-                        <td className={`py-1 ${s.value === 'Confirm on call' ? 'text-amber-700' : ''}`}>{s.value}</td>
-                        <td className="py-1 text-[#A89D91]">{s.source}</td>
+                      <tr key={s.label} className="border-t border-line first:border-t-0">
+                        <td className="px-2.5 py-1.5 text-ink-3 w-40">{s.label}</td>
+                        <td className={`px-2.5 py-1.5 ${s.value === 'Confirm on call' ? 'text-warn font-medium' : 'text-ink'}`}>{s.value}</td>
+                        <td className="px-2.5 py-1.5 text-ink-4">{s.source}</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
               <div>
-                <h3 className="font-medium">Volume and timing</h3>
-                <p>
+                <h3 className="eyebrow mb-1">Volume and timing</h3>
+                <p className="num text-ink-2">
                   {data.volume_and_timing.quantity} per build · needed by: {data.volume_and_timing.needed_by}
                   {data.volume_and_timing.last_quote && ` · last quote ${data.volume_and_timing.last_quote}`}
                   {data.volume_and_timing.last_lead_time_days && `, ${data.volume_and_timing.last_lead_time_days} days`}
                 </p>
               </div>
               <div>
-                <h3 className="font-medium">Questions to ask</h3>
-                <ol className="list-decimal pl-5 space-y-1">
+                <h3 className="eyebrow mb-1">Questions to ask</h3>
+                <ol className="list-decimal pl-5 space-y-1 text-ink-2">
                   {data.questions.map((q) => <li key={q}>{q}</li>)}
                 </ol>
               </div>
-              <div className="text-xs">
-                {data.pros.map((p) => <p key={p} className="text-emerald-700">+ {p}</p>)}
-                {data.cons.map((c) => <p key={c} className="text-amber-700">− {c}</p>)}
-              </div>
+              {(data.pros.length > 0 || data.cons.length > 0) && (
+                <div className="text-[12.5px] space-y-0.5">
+                  {data.pros.map((p) => <p key={p} className="text-positive">+ {p}</p>)}
+                  {data.cons.map((c) => <p key={c} className="text-warn">− {c}</p>)}
+                </div>
+              )}
             </div>
-            <button
+            <Btn
+              variant="primary"
+              className="self-start"
               onClick={() => printNode(ref.current, `Call sheet — ${data.supplier.name}`)}
-              className="self-start flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#2B2824] text-white text-sm"
             >
-              <Printer className="w-4 h-4" /> Print
-            </button>
+              <Printer className="w-3.5 h-3.5" /> Print
+            </Btn>
           </>
         )}
       </DialogContent>
@@ -113,34 +120,39 @@ export function CompareDialog({ rowId, partId, onClose }: { rowId: number; partI
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-w-2xl">
-        <DialogTitle>Compare with past part</DialogTitle>
-        {isLoading && <Loader2 className="w-4 h-4 animate-spin" />}
-        {error && <p className="text-sm text-[#DC2626]">{(error as Error).message}</p>}
+        <DialogTitle className="text-[15px] font-semibold text-ink">Compare with past part</DialogTitle>
+        {isLoading && <Loader2 className="w-4 h-4 animate-spin text-ink-3" />}
+        {error && <p className="text-[13px] text-negative">{(error as Error).message}</p>}
         {data && (
-          <table className="w-full text-xs text-[#2B2824]">
-            <thead className="text-[#8B7F73]">
-              <tr>
-                <th className="text-left py-1" />
-                <th className="text-left py-1">Current (BOM line)</th>
-                <th className="text-left py-1">
-                  Past part · <a href={data.right.link} target="_blank" rel="noreferrer" className="underline">source</a>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.rows.map((r) => (
-                <tr key={r.key} className={`border-t border-[#F2EDE3] ${r.same ? 'bg-emerald-50' : ''}`}>
-                  <td className="py-1 pr-2 text-[#8B7F73]">{r.label}</td>
-                  <td className="py-1 pr-2" title={data.left.sources[r.key] ? `Source: ${data.left.sources[r.key]}` : ''}>
-                    {r.left || '—'}
-                  </td>
-                  <td className="py-1" title={data.right.sources[r.key] ? `Source: ${data.right.sources[r.key]}` : ''}>
-                    {r.right || '—'}
-                  </td>
+          <div className="border border-line rounded-md overflow-hidden">
+            <table className="w-full text-[12.5px] text-ink">
+              <thead className="bg-canvas">
+                <tr className="h-8">
+                  <th className="px-3 text-left w-36" />
+                  <th className="eyebrow font-medium px-3 text-left">Current (BOM line)</th>
+                  <th className="eyebrow font-medium px-3 text-left">
+                    Past part ·{' '}
+                    <a href={data.right.link} target="_blank" rel="noreferrer" className="normal-case tracking-normal text-brand hover:underline">
+                      source
+                    </a>
+                  </th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {data.rows.map((r) => (
+                  <tr key={r.key} className={`border-t border-line ${r.same ? 'bg-positive-soft' : ''}`}>
+                    <td className="px-3 py-1.5 text-ink-3">{r.label}</td>
+                    <td className="px-3 py-1.5" title={data.left.sources[r.key] ? `Source: ${data.left.sources[r.key]}` : ''}>
+                      {r.left || '—'}
+                    </td>
+                    <td className="px-3 py-1.5" title={data.right.sources[r.key] ? `Source: ${data.right.sources[r.key]}` : ''}>
+                      {r.right || '—'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </DialogContent>
     </Dialog>
@@ -184,58 +196,62 @@ export function HandoffPanel({ bomId }: { bomId: number }) {
 
   if (!data) return null;
   return (
-    <div className="border border-[#E8E0D3] rounded-lg p-3 space-y-2 text-xs text-[#2B2824]">
-      <div className="flex items-baseline gap-3">
-        <h3 className="text-sm font-medium">CAD-to-quote time</h3>
-        <span className="text-[#8B7F73]">BOM total {hours(data.total_hours)}</span>
+    <section className="bg-surface border border-line rounded-lg text-[12.5px] text-ink overflow-hidden">
+      <div className="flex items-center gap-3 px-3 h-10 border-b border-line">
+        <h3 className="text-[13px] font-semibold">CAD-to-quote time</h3>
+        <span className="num text-ink-3">BOM total {hours(data.total_hours)}</span>
         {data.slowest_step && (
-          <span className="text-amber-700">Slowest: {data.slowest_step.label} ({hours(data.slowest_step.median_hours)})</span>
+          <Pill tone="warn" dot>
+            Slowest: {data.slowest_step.label} ({hours(data.slowest_step.median_hours)})
+          </Pill>
         )}
         {summary?.median_total_hours != null && (
-          <span className="text-[#8B7F73]">Median across {summary.parts_timed} parts: {hours(summary.median_total_hours)}</span>
+          <span className="num text-ink-3">Median across {summary.parts_timed} parts: {hours(summary.median_total_hours)}</span>
         )}
         <div className="flex-1" />
-        <button onClick={exportCsv} className="underline">Export CSV</button>
+        <Btn size="sm" variant="ghost" onClick={exportCsv}>Export CSV</Btn>
       </div>
-      <table className="w-full">
-        <thead className="text-[#8B7F73]">
-          <tr>
-            <th className="text-left py-1">Part</th>
-            {data.steps.map((s) => <th key={s.key} className="text-left py-1">{s.label}</th>)}
-            <th className="text-right py-1">Elapsed</th>
-            <th className="text-left py-1 pl-3">Slowest step</th>
-          </tr>
-        </thead>
-        <tbody>
-          {data.parts.map((p) => (
-            <tr key={p.part_number} className="border-t border-[#F2EDE3]">
-              <td className="py-1 font-medium">{p.part_number}</td>
-              {data.steps.map((s) => (
-                <td key={s.key} className="py-1" title={p.manual.includes(s.key) ? 'Set by hand' : 'Recorded by Orbit'}>
-                  {p.steps[s.key] ? new Date(p.steps[s.key]!).toLocaleDateString() : '—'}
-                  {p.manual.includes(s.key) && '*'}
-                </td>
-              ))}
-              <td className="py-1 text-right">{hours(p.total_hours)}</td>
-              <td className="py-1 pl-3 text-[#8B7F73]">{p.slowest ? `${p.slowest.label} (${hours(p.slowest.hours)})` : '—'}</td>
+      <div className="overflow-x-auto">
+        <table className="w-full">
+          <thead className="bg-canvas">
+            <tr className="h-8">
+              <th className="eyebrow font-medium px-3 text-left">Part</th>
+              {data.steps.map((s) => <th key={s.key} className="eyebrow font-medium px-3 text-left">{s.label}</th>)}
+              <th className="eyebrow font-medium px-3 text-right">Elapsed</th>
+              <th className="eyebrow font-medium px-3 text-left">Slowest step</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
-      <div className="flex items-center gap-2">
-        <span className="text-[#8B7F73]">Set a date:</span>
-        <select value={step} onChange={(e) => setStep(e.target.value as HandoffStepKey)} className="border border-[#E8E0D3] rounded px-1 py-0.5">
+          </thead>
+          <tbody>
+            {data.parts.map((p) => (
+              <tr key={p.part_number} className="h-9 border-t border-line hover:bg-canvas">
+                <td className="px-3 font-medium">{p.part_number}</td>
+                {data.steps.map((s) => (
+                  <td key={s.key} className="px-3 num text-ink-2" title={p.manual.includes(s.key) ? 'Set by hand' : 'Recorded by Orbit'}>
+                    {p.steps[s.key] ? new Date(p.steps[s.key]!).toLocaleDateString() : '—'}
+                    {p.manual.includes(s.key) && '*'}
+                  </td>
+                ))}
+                <td className="px-3 text-right num font-medium">{hours(p.total_hours)}</td>
+                <td className="px-3 text-ink-3">{p.slowest ? `${p.slowest.label} (${hours(p.slowest.hours)})` : '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="flex items-center gap-2 px-3 py-2 border-t border-line bg-canvas flex-wrap">
+        <span className="text-ink-3">Set a date:</span>
+        <select value={step} onChange={(e) => setStep(e.target.value as HandoffStepKey)} className={SELECT}>
           {data.steps.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
         </select>
-        <select value={part} onChange={(e) => setPart(e.target.value)} className="border border-[#E8E0D3] rounded px-1 py-0.5">
+        <select value={part} onChange={(e) => setPart(e.target.value)} className={SELECT}>
           <option value="">Whole BOM</option>
           {data.parts.map((p) => <option key={p.part_number} value={p.part_number}>{p.part_number}</option>)}
         </select>
-        <input type="date" value={day} onChange={(e) => setDay(e.target.value)} className="border border-[#E8E0D3] rounded px-1 py-0.5" />
-        <button onClick={save} disabled={!day} className="px-2 py-0.5 rounded bg-[#2B2824] text-white disabled:opacity-40">Save</button>
-        {error && <span className="text-[#DC2626]">{error}</span>}
-        <span className="text-[#A89D91]">* set by hand</span>
+        <input type="date" value={day} onChange={(e) => setDay(e.target.value)} className={SELECT} />
+        <Btn size="sm" variant="primary" onClick={save} disabled={!day}>Save</Btn>
+        {error && <span className="text-negative">{error}</span>}
+        <span className="ml-auto text-ink-4">* set by hand</span>
       </div>
-    </div>
+    </section>
   );
 }

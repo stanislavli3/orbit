@@ -2,15 +2,34 @@ import { useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { useApiClient } from '../../api/client';
 import type { CostRange, PriceFlag, PriceFlagSummary } from '../../api/types';
+import { RangeBar, money } from './shell/kit';
 
-/** SCRUM-73: "likely $X ($low–$high)" with the data behind it on hover. */
-export function CostRangeCell({ range }: { range: CostRange }) {
+/**
+ * SCRUM-73: "likely $X ($low–$high)" with the data behind it on hover.
+ * With `bar`, the low/likely/high spread is drawn on one axis, and `marker`
+ * (an entered or quoted price) lands on the same axis.
+ */
+export function CostRangeCell({
+  range,
+  bar = false,
+  marker,
+}: {
+  range: CostRange;
+  bar?: boolean;
+  marker?: number | null;
+}) {
   const title = [range.method, ...range.similar_parts.map((p) => `${p.part_number} $${p.unit_cost} · ${p.source}`), ...range.rates].join('\n');
+  const low = Number(range.low);
+  const likely = Number(range.likely);
+  const high = Number(range.high);
+  const drawable = bar && [low, likely, high].every(Number.isFinite);
   return (
-    <span title={title} className="text-xs whitespace-nowrap">
-      <span className="text-[#8B7F73]">likely </span>
-      <span className="font-medium text-[#2B2824]">${range.likely}</span>
-      <span className="text-[#8B7F73]"> (${range.low}–${range.high})</span>
+    <span title={title} className="inline-flex flex-col items-end gap-1 whitespace-nowrap">
+      <span className="num text-[12.5px] leading-none">
+        <span className="font-medium text-ink">{money(range.likely)}</span>
+        <span className="text-ink-4"> · {money(range.low)}–{money(range.high)}</span>
+      </span>
+      {drawable && <RangeBar low={low} likely={likely} high={high} marker={marker} width={128} />}
     </span>
   );
 }
@@ -18,17 +37,20 @@ export function CostRangeCell({ range }: { range: CostRange }) {
 /** The data behind the range, for expanded row details. */
 export function CostRangeDetails({ range }: { range: CostRange }) {
   return (
-    <div>
-      <p className="font-medium text-[#8B7F73] mb-1">Should-cost: low ${range.low} / likely ${range.likely} / high ${range.high}</p>
-      <p className="mb-1">{range.method}</p>
+    <div className="space-y-1">
+      <p className="eyebrow">Should-cost basis</p>
+      <p className="num text-ink">
+        Low {money(range.low)} · likely <span className="font-medium">{money(range.likely)}</span> · high {money(range.high)}
+      </p>
+      <p className="text-ink-2">{range.method}</p>
       {range.similar_parts.map((p) => (
-        <p key={p.part_number} className="text-[#8B7F73]">
-          {p.part_number} · ${p.unit_cost} · {Math.round(p.similarity * 100)}% similar · Source: {p.source}
+        <p key={p.part_number} className="num text-ink-3">
+          {p.part_number} · {money(p.unit_cost)} · {Math.round(p.similarity * 100)}% similar · Source: {p.source}
         </p>
       ))}
-      <ul className="mt-1 space-y-1">
+      <ul className="space-y-0.5">
         {range.rates.map((b) => (
-          <li key={b} className={b.startsWith('⚠') ? 'text-amber-700' : ''}>{b}</li>
+          <li key={b} className={b.startsWith('⚠') ? 'text-warn' : 'text-ink-3'}>{b}</li>
         ))}
       </ul>
     </div>
@@ -39,8 +61,8 @@ export function PriceFlagBadge({ flag }: { flag: PriceFlag | null }) {
   if (!flag || flag.level === 'ok') return null;
   const below = flag.level === 'far_below';
   return (
-    <p className={`mt-0.5 flex items-start gap-1 text-[11px] ${below ? 'text-[#DC2626]' : 'text-amber-700'}`}>
-      <AlertTriangle className="w-3 h-3 mt-0.5 shrink-0" />
+    <p className={`mt-1 flex items-start justify-end gap-1 text-[11px] leading-snug text-right whitespace-normal ${below ? 'text-negative' : 'text-warn'}`}>
+      <AlertTriangle className="size-3 mt-px shrink-0" />
       {flag.message}
     </p>
   );
@@ -50,11 +72,17 @@ export function PriceFlagSummaryText({ summary }: { summary: PriceFlagSummary })
   const n = summary.far_below + summary.far_above;
   if (!summary.priced) return null;
   return (
-    <span className={n ? 'text-[#DC2626]' : 'text-[#8B7F73]'} title={`Flagged when an entered price is more than ${Math.round(summary.margin * 100)}% outside the should-cost range`}>
+    <span
+      className={`num ${n ? 'text-negative' : 'text-ink-3'}`}
+      title={`Flagged when an entered price is more than ${Math.round(summary.margin * 100)}% outside the should-cost range`}
+    >
       {n} price surprise{n !== 1 ? 's' : ''} ({summary.far_below} far below, {summary.far_above} far above) of {summary.priced} priced
     </span>
   );
 }
+
+const fieldCls =
+  'h-7 bg-surface border border-line rounded-md px-2 text-[12px] text-ink placeholder:text-ink-4 hover:border-line-strong focus:outline-none focus:border-brand focus:ring-2 focus:ring-brand/15';
 
 /** SCRUM-74: editable prototype / entered unit price for one BOM line. */
 export function EnteredPriceInput({
@@ -81,23 +109,23 @@ export function EnteredPriceInput({
   }
 
   return (
-    <div className="flex flex-col gap-0.5" onClick={(e) => e.stopPropagation()}>
+    <div className="flex flex-col gap-1" onClick={(e) => e.stopPropagation()}>
       <input
         value={value}
         onChange={(e) => setValue(e.target.value)}
         onBlur={save}
         placeholder="$ entered"
         inputMode="decimal"
-        className="w-20 text-xs border border-[#E8E0D3] rounded px-1.5 py-0.5"
+        className={`${fieldCls} w-24 num text-right`}
       />
       <input
         value={source}
         onChange={(e) => setSource(e.target.value)}
         onBlur={save}
         placeholder="source, e.g. Amazon"
-        className="w-28 text-[11px] border border-[#E8E0D3] rounded px-1.5 py-0.5 text-[#8B7F73]"
+        className={`${fieldCls} w-28 h-6 text-[11px] text-ink-3`}
       />
-      {error && <span className="text-[11px] text-[#DC2626]">{error}</span>}
+      {error && <span className="text-[11px] text-negative">{error}</span>}
     </div>
   );
 }

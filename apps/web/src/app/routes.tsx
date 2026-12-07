@@ -20,6 +20,9 @@ import { DesignReviewPage } from './components/DesignReviewPage';
 import { BuyerHandoffPage } from './components/BuyerHandoffPage';
 import { SignInPage } from './components/SignInPage';
 import { SsoCallbackPage } from './components/SsoCallbackPage';
+import { HomePage } from './components/HomePage';
+import { PartMemoryPage } from './components/PartMemoryPage';
+import { QuoteCheckPage } from './components/QuoteCheckPage';
 
 function AssistantWrapper() {
   const [searchParams] = useSearchParams();
@@ -43,7 +46,7 @@ export const router = createBrowserRouter([
     path: '/',
     Component: Root,
     children: [
-      { index: true, Component: AssistantWrapper },
+      { index: true, Component: HomePage },
       { path: 'assistant', Component: AssistantWrapper },
       { path: 'vault', Component: VaultPage },
       { path: 'project/:id', Component: ProjectDetailPage },
@@ -56,6 +59,8 @@ export const router = createBrowserRouter([
       { path: 'bom/:id', Component: BomRunPage },
       { path: 'bom/:id/analytics', Component: BomAnalyticsPage },
       { path: 'boms/:id', Component: BomReviewPage },
+      { path: 'boms/:id/quote-check', Component: QuoteCheckPage },
+      { path: 'parts', Component: PartMemoryPage },
       { path: 'handoff/:bomId', Component: BuyerHandoffPage },
       { path: 'estimate', Component: EstimatePage },
       { path: 'search', Component: SearchPage },

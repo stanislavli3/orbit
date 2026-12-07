@@ -13,45 +13,20 @@ import {
 import { useApiClient } from '../../api/client';
 import type { Bom, ExtractionResult, UploadedFile } from '../../api/types';
 import { PartPreview3D } from './PartPreview3D';
+import { PageHeader, Panel, Pill, type Tone } from './shell/kit';
 
-const PAPER = {
-  base:      '#F3E7CE',
-  highlight: '#F8F0DC',
-  fold:      '#E8D6AC',
-  ink:       '#2B2824',
-  inkSoft:   '#6B5A3F',
-  inkFaded:  '#8B7F73',
-  stamp:     '#C66A4E',
-};
-
-function Squiggle({ color = PAPER.stamp, width = 140 }: { color?: string; width?: number }) {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 220 12"
-      className="-rotate-[0.5deg] block"
-      style={{ width, height: 9 }}
-      fill="none"
-      preserveAspectRatio="none"
-    >
-      <path
-        d="M2 7 Q 22 2, 44 6 T 88 5 Q 112 9, 136 4 T 180 6 Q 200 3, 218 7"
-        stroke={color}
-        strokeWidth="1.75"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
+function statusTone(status: UploadedFile['status'] | undefined): Tone {
+  if (status === 'processed') return 'positive';
+  if (status === 'processing') return 'brand';
+  if (status === 'failed') return 'negative';
+  return 'neutral';
 }
 
 function StatRow({ label, value }: { label: string; value: React.ReactNode }) {
   return (
-    <div
-      className="flex items-baseline justify-between py-1.5 border-b border-dashed"
-      style={{ borderColor: 'rgba(107, 90, 63, 0.18)' }}
-    >
-      <span className="text-[11px] uppercase tracking-[0.14em] font-display" style={{ color: PAPER.inkFaded }}>{label}</span>
-      <span className="text-[12px] font-mono tabular-nums text-right" style={{ color: PAPER.ink }}>{value}</span>
+    <div className="flex items-center justify-between gap-3 h-8 border-b border-line last:border-0">
+      <span className="eyebrow shrink-0">{label}</span>
+      <span className="text-[12.5px] num text-right text-ink truncate min-w-0">{value}</span>
     </div>
   );
 }
@@ -66,20 +41,17 @@ function SectionCard({
   children: React.ReactNode;
 }) {
   return (
-    <div
-      className="rounded-[10px] p-4 relative"
-      style={{
-        background: '#FFFCF7',
-        border: `1px solid ${PAPER.fold}`,
-        boxShadow: '0 1px 0 rgba(61, 47, 31, 0.03), 0 2px 8px rgba(61, 47, 31, 0.05)',
-      }}
+    <Panel
+      title={
+        <span className="inline-flex items-center gap-2">
+          <Icon className="size-3.5 text-ink-3" strokeWidth={1.75} />
+          {title}
+        </span>
+      }
+      bodyClassName="px-4 py-1.5"
     >
-      <div className="flex items-center gap-2 mb-3">
-        <Icon className="w-4 h-4" style={{ color: PAPER.stamp }} strokeWidth={1.5} />
-        <h3 className="font-display text-[14px] font-medium" style={{ color: PAPER.ink }}>{title}</h3>
-      </div>
-      <div className="space-y-1">{children}</div>
-    </div>
+      {children}
+    </Panel>
   );
 }
 
@@ -127,76 +99,52 @@ export function FileResultPage() {
   const prods = result?.products;
 
   return (
-    <div className="flex-1 flex flex-col h-full overflow-hidden" style={{ background: PAPER.base }}>
-      {/* Header */}
-      <div
-        className="flex-shrink-0 relative"
-        style={{
-          background: PAPER.highlight,
-          borderBottom: `1px solid ${PAPER.fold}`,
-        }}
-      >
-        <div className="max-w-[1400px] mx-auto px-8 py-5 flex items-center gap-3">
-          <Link
-            to={`/project/${id}`}
-            className="w-9 h-9 rounded-lg flex items-center justify-center transition-colors"
-            style={{ background: '#FFFCF7', border: `1px solid ${PAPER.fold}` }}
-          >
-            <ArrowLeft className="w-4 h-4" strokeWidth={1.5} style={{ color: PAPER.inkSoft }} />
+    <div className="flex-1 flex flex-col h-full overflow-hidden bg-canvas">
+      <PageHeader
+        eyebrow={
+          <Link to={`/project/${id}`} className="inline-flex items-center gap-1 hover:text-ink transition-colors">
+            <ArrowLeft className="size-3" strokeWidth={2} />
+            Project · Drawing
           </Link>
-          <div>
-            <p className="text-[10px] font-display uppercase tracking-[0.22em]" style={{ color: PAPER.stamp }}>
-              Drawing
-            </p>
-            <h1 className="font-display text-[24px] leading-[1.15] font-medium tracking-tight" style={{ color: PAPER.ink }}>
-              {file?.original_name ?? `File №${fileId}`}
-            </h1>
-            <div className="mt-0.5">
-              <Squiggle />
-            </div>
-            {file?.file_type && (
-              <p className="text-[11px] font-mono mt-1" style={{ color: PAPER.inkFaded }}>
-                {file.file_type.toUpperCase()}
-                {' · '}
-                {file.status}
-              </p>
-            )}
-          </div>
-          <div className="flex-1" />
-          {latestBom && (
+        }
+        title={file?.original_name ?? `File #${fileId}`}
+        subtitle={
+          file?.file_type ? (
+            <span className="inline-flex items-center gap-2">
+              <span className="font-mono text-[11.5px] text-ink-3">{file.file_type.toUpperCase()}</span>
+              <Pill tone={statusTone(file.status)} dot>{file.status}</Pill>
+            </span>
+          ) : undefined
+        }
+        actions={
+          latestBom && (
             <Link
               to={`/boms/${latestBom.id}`}
-              className="text-sm px-3 py-1.5 rounded-lg"
-              style={{ background: '#FFFCF7', border: `1px solid ${PAPER.fold}`, color: PAPER.ink }}
+              className="inline-flex items-center gap-2 h-8 px-3 rounded-md bg-surface text-ink text-[13px] font-medium border border-line hover:border-line-strong hover:bg-canvas shadow-xs transition-colors"
             >
               Review BOM · {latestBom.reference}
-              {latestBom.review_count > 0 ? ` (${latestBom.review_count} flagged)` : ''}
+              {latestBom.review_count > 0 && <Pill tone="warn">{latestBom.review_count} flagged</Pill>}
             </Link>
-          )}
-        </div>
-      </div>
+          )
+        }
+      />
 
       {/* Body */}
       <div className="flex-1 overflow-auto">
-        <div className="max-w-[1400px] mx-auto px-8 py-8">
+        <div className="max-w-[1400px] mx-auto px-8 py-6">
           {isLoading && (
-            <div className="flex items-center justify-center py-24 gap-2">
-              <Loader2 className="w-4 h-4 animate-spin" style={{ color: PAPER.inkSoft }} />
-              <span className="text-sm" style={{ color: PAPER.inkSoft }}>Loading extraction result…</span>
+            <div className="flex items-center justify-center py-24 gap-2 text-ink-3">
+              <Loader2 className="size-4 animate-spin" />
+              <span className="text-[13px]">Loading extraction result…</span>
             </div>
           )}
 
           {error && (
-            <div
-              className="rounded-[10px] p-4 flex items-start gap-3"
-              style={{ background: 'rgba(182, 63, 42, 0.08)', border: `1.5px solid ${PAPER.stamp}` }}
-            >
-              <AlertCircle className="w-5 h-5 flex-shrink-0 mt-0.5" style={{ color: PAPER.stamp }} />
+            <div className="rounded-lg border border-negative-line bg-negative-soft p-4 flex items-start gap-3">
+              <AlertCircle className="size-4 shrink-0 mt-0.5 text-negative" />
               <div>
-                <p className="font-display text-[14px] font-medium" style={{ color: PAPER.ink }}>
-                  Extraction result not available
-                </p>
-                <p className="text-[12px] italic mt-0.5" style={{ color: PAPER.inkSoft }}>
+                <p className="text-[13px] font-medium text-ink">Extraction result not available</p>
+                <p className="text-[12px] text-ink-3 mt-0.5">
                   This file hasn't been processed yet, or the result was lost.
                 </p>
               </div>
@@ -204,14 +152,12 @@ export function FileResultPage() {
           )}
 
           {result && (
-            <div className="grid grid-cols-1 lg:grid-cols-5 gap-5">
+            <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
               {/* 3D preview — spans 3 cols on large screens */}
               <div className="lg:col-span-3">
                 <PartPreview3D result={result} className="h-[480px]" />
                 {result.file_description && (
-                  <p className="mt-3 text-[12px] italic" style={{ color: PAPER.inkSoft }}>
-                    {result.file_description}
-                  </p>
+                  <p className="mt-3 text-[12.5px] text-ink-3 leading-relaxed">{result.file_description}</p>
                 )}
               </div>
 
@@ -226,12 +172,13 @@ export function FileResultPage() {
                   <StatRow
                     label="Confidence"
                     value={
-                      <span style={{
-                        color:
-                          result.confidence >= 0.85 ? '#5E7E52'
-                          : result.confidence >= 0.6 ? '#C28A3C'
-                          : PAPER.stamp,
-                      }}>
+                      <span
+                        className={
+                          result.confidence >= 0.85 ? 'text-positive'
+                          : result.confidence >= 0.6 ? 'text-warn'
+                          : 'text-negative'
+                        }
+                      >
                         {result.confidence.toFixed(2)}
                       </span>
                     }
@@ -265,15 +212,9 @@ export function FileResultPage() {
                 {/* Products */}
                 {prods?.product_names && prods.product_names.length > 0 && (
                   <SectionCard icon={Sparkles} title="Products">
-                    <div className="flex flex-wrap gap-1.5 mt-1">
+                    <div className="flex flex-wrap gap-1.5 py-2">
                       {prods.product_names.map((name) => (
-                        <span
-                          key={name}
-                          className="px-2 py-0.5 text-[11px] rounded-[3px] font-display"
-                          style={{ color: PAPER.ink, background: PAPER.base, border: `1px solid ${PAPER.fold}` }}
-                        >
-                          {name}
-                        </span>
+                        <Pill key={name}>{name}</Pill>
                       ))}
                     </div>
                   </SectionCard>
@@ -282,14 +223,13 @@ export function FileResultPage() {
                 {/* Appearance */}
                 {result.appearance?.colours_rgb && result.appearance.colours_rgb.length > 0 && (
                   <SectionCard icon={Palette} title="Colours">
-                    <div className="flex flex-wrap gap-2 mt-1">
+                    <div className="flex flex-wrap gap-2 py-2">
                       {result.appearance.colours_rgb.slice(0, 8).map((c, i) => (
                         <div
                           key={i}
-                          className="w-7 h-7 rounded-[4px]"
+                          className="size-6 rounded-md border border-line"
                           style={{
                             background: `rgb(${Math.round(c.r * 255)}, ${Math.round(c.g * 255)}, ${Math.round(c.b * 255)})`,
-                            border: `1px solid ${PAPER.fold}`,
                           }}
                           title={`rgb(${c.r.toFixed(2)}, ${c.g.toFixed(2)}, ${c.b.toFixed(2)})`}
                         />
@@ -301,10 +241,11 @@ export function FileResultPage() {
                 {/* Warnings */}
                 {result.warnings && result.warnings.length > 0 && (
                   <SectionCard icon={AlertCircle} title="Warnings">
-                    <ul className="space-y-1 mt-1">
+                    <ul className="space-y-1 py-2">
                       {result.warnings.map((w, i) => (
-                        <li key={i} className="text-[11px] italic" style={{ color: PAPER.inkSoft }}>
-                          · {w}
+                        <li key={i} className="flex items-start gap-2 text-[12px] text-ink-2">
+                          <span className="mt-[7px] size-1 rounded-full bg-warn shrink-0" />
+                          {w}
                         </li>
                       ))}
                     </ul>

@@ -5,53 +5,25 @@ interface PageTitleProps {
   subtitle?: ReactNode;
   icon?: ReactNode;
   actions?: ReactNode;
+  /** @deprecated kept for call-site compatibility; the hand-drawn underline is gone. */
   underlineColor?: string;
 }
 
-// Hand-drawn style wobbly underline — generated path, looks pen-sketched
-function Squiggle({ color }: { color: string }) {
+export function PageTitle({ title, subtitle, icon, actions }: PageTitleProps) {
   return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 220 12"
-      className="mt-1 ml-[2px] h-[10px] w-[220px] -rotate-[0.5deg]"
-      fill="none"
-      preserveAspectRatio="none"
-    >
-      <path
-        d="M2 7 Q 20 2, 42 6 T 84 5 Q 108 9, 132 4 T 178 6 Q 198 3, 216 7"
-        stroke={color}
-        strokeWidth="2"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
-}
-
-export function PageTitle({
-  title,
-  subtitle,
-  icon,
-  actions,
-  underlineColor = '#C66A4E',
-}: PageTitleProps) {
-  return (
-    <div className="flex items-start justify-between mb-6">
-      <div className="flex items-start gap-3">
-        {icon && <div className="mt-0.5">{icon}</div>}
-        <div className="flex flex-col">
-          <h1 className="font-display text-[28px] leading-[1.15] font-medium text-[#2B2824] tracking-tight">
-            {title}
-          </h1>
-          <Squiggle color={underlineColor} />
-          {subtitle && (
-            <p className="mt-2 text-sm text-[#8B7F73] max-w-[640px]">
-              {subtitle}
-            </p>
-          )}
+    <div className="flex items-end justify-between gap-6 mb-6">
+      <div className="flex items-start gap-3 min-w-0">
+        {icon && (
+          <div className="size-8 rounded-md bg-fill border border-line flex items-center justify-center text-ink-2 shrink-0 [&_svg]:size-4">
+            {icon}
+          </div>
+        )}
+        <div className="min-w-0">
+          <h1 className="text-[22px] leading-[1.15] font-semibold text-ink tracking-[-0.022em]">{title}</h1>
+          {subtitle && <p className="mt-1.5 text-[13px] text-ink-3 max-w-[680px] leading-relaxed">{subtitle}</p>}
         </div>
       </div>
-      {actions && <div className="flex items-center gap-2">{actions}</div>}
+      {actions && <div className="flex items-center gap-2 shrink-0">{actions}</div>}
     </div>
   );
 }

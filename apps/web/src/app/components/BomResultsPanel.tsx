@@ -1,8 +1,8 @@
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import {
   Download,
   ChevronDown,
-  ChevronUp,
+  ChevronRight,
   ArrowUpDown,
   ArrowUp,
   ArrowDown,
@@ -15,6 +15,7 @@ import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useApiClient } from '../../api/client';
 import type { BomExcelDownloadResponse, BomLineItem, BomResearchRun } from '../../api/types';
+import { Btn, Empty, Pill, type Tone } from './shell/kit';
 
 type SortKey =
   | 'index'
@@ -105,42 +106,61 @@ function getDisplayStatus(item: BomLineItem, bestQuote: BomLineItem['quotes'][nu
 }
 
 function getRiskBadges(row: RowData) {
-  const badges: { key: string; label: string; className: string }[] = [];
+  const badges: { key: string; label: string; tone: Tone }[] = [];
   if (row.riskFlags.includes('single-source')) {
-    badges.push({ key: 'single-source', label: '🔴 Single source', className: 'bg-red-50 text-red-700 border-red-200' });
+    badges.push({ key: 'single-source', label: 'Single source', tone: 'negative' });
   }
   if (row.riskFlags.includes('long-lead-time')) {
-    badges.push({ key: 'long-lead-time', label: '🟡 Long lead time', className: 'bg-amber-50 text-amber-700 border-amber-200' });
+    badges.push({ key: 'long-lead-time', label: 'Long lead time', tone: 'warn' });
   }
   if (row.hasNonAvl) {
-    badges.push({ key: 'not-on-avl', label: '⚠️ Not on AVL', className: 'bg-orange-50 text-orange-700 border-orange-200' });
+    badges.push({ key: 'not-on-avl', label: 'Not on AVL', tone: 'warn' });
   }
   return badges;
 }
+
+const STATUS_TONE: Record<string, Tone> = {
+  sourced: 'positive',
+  cots: 'positive',
+  needs_input: 'warn',
+  researching: 'brand',
+  pending: 'neutral',
+};
+
+const RUN_STATUS_TONE: Record<BomResearchRun['status'], Tone> = {
+  gathering_inputs: 'neutral',
+  researching: 'brand',
+  generating_report: 'brand',
+  awaiting_team_input: 'warn',
+  completed: 'positive',
+  failed: 'negative',
+};
 
 function SortButton({
   label,
   sortKey,
   activeSort,
   onClick,
+  align = 'left',
 }: {
   label: string;
   sortKey: SortKey;
   activeSort: { key: SortKey; direction: SortDirection };
   onClick: (key: SortKey) => void;
+  align?: 'left' | 'right';
 }) {
   const active = activeSort.key === sortKey;
   return (
     <button
       type="button"
       onClick={() => onClick(sortKey)}
-      className={`inline-flex items-center gap-1 transition-colors ${active ? 'text-[#2B2824]' : 'text-[#8B7F73] hover:text-[#2B2824]'}`}
+      className={`inline-flex items-center gap-1 font-mono text-[10.5px] font-medium uppercase tracking-[0.08em] transition-colors ${align === 'right' ? 'flex-row-reverse' : ''} ${active ? 'text-ink' : 'text-ink-3 hover:text-ink'}`}
     >
       <span>{label}</span>
       {active ? (
-        activeSort.direction === 'asc' ? <ArrowUp className="w-3.5 h-3.5" /> : <ArrowDown className="w-3.5 h-3.5" />
+        activeSort.direction === 'asc' ? <ArrowUp className="w-3 h-3" /> : <ArrowDown className="w-3 h-3" />
       ) : (
-        <ArrowUpDown className="w-3.5 h-3.5" />
+        <ArrowUpDown className="w-3 h-3 opacity-50" />
       )}
     </button>
   );
@@ -227,59 +247,55 @@ function ResultsTable({ run }: { run: BomResearchRun }) {
   }
 
   return (
-    <div className="rounded-2xl border border-[#E8E0D3] bg-white overflow-hidden">
-      <div className="px-5 py-4 border-b border-[#EFEFEF] bg-[#FCF9F4]">
-        <div className="flex items-center justify-between gap-3 flex-wrap">
-          <div>
-            <p className="text-sm font-semibold text-[#2B2824]">Results Table</p>
-            <p className="text-[12px] text-[#8B7F73] mt-0.5">
-              {run.line_items.length} part{run.line_items.length !== 1 ? 's' : ''} · client-side sort and filter
-            </p>
-          </div>
-          <div className="flex items-center gap-2 flex-wrap">
-            {[
-              { value: 'all', label: 'All' },
-              { value: 'sourced', label: 'Sourced' },
-              { value: 'needs_input', label: 'Needs Input' },
-              { value: 'cots', label: 'COTS' },
-            ].map((option) => (
-              <button
-                key={option.value}
-                type="button"
-                onClick={() => setFilter(option.value as FilterValue)}
-                className={`px-3 py-1.5 rounded-full border text-[12px] transition-colors ${
-                  filter === option.value
-                    ? 'bg-[#2B2824] text-white border-[#2B2824]'
-                    : 'bg-white text-[#4B5563] border-[#E8E0D3] hover:border-[#2B2824]'
-                }`}
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
+    <div className="rounded-lg border border-line bg-surface overflow-hidden">
+      <div className="px-4 h-11 border-b border-line flex items-center justify-between gap-3">
+        <div className="flex items-baseline gap-2.5 min-w-0">
+          <h3 className="text-[13px] font-semibold text-ink">Results</h3>
+          <span className="num text-[12px] text-ink-3">
+            {run.line_items.length} part{run.line_items.length !== 1 ? 's' : ''}
+          </span>
+        </div>
+        <div className="inline-flex items-center p-0.5 rounded-md border border-line bg-fill">
+          {[
+            { value: 'all', label: 'All' },
+            { value: 'sourced', label: 'Sourced' },
+            { value: 'needs_input', label: 'Needs Input' },
+            { value: 'cots', label: 'COTS' },
+          ].map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              onClick={() => setFilter(option.value as FilterValue)}
+              className={`h-6 px-2.5 rounded-[4px] text-[12px] font-medium transition-colors ${
+                filter === option.value ? 'bg-surface text-ink shadow-xs' : 'text-ink-3 hover:text-ink'
+              }`}
+            >
+              {option.label}
+            </button>
+          ))}
         </div>
       </div>
 
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[1080px]">
-          <thead className="bg-[#FFFCF7] border-b border-[#EFEFEF]">
-            <tr className="text-left text-[11px] font-semibold uppercase tracking-[0.16em]">
-              <th className="px-4 py-3"><SortButton label="#" sortKey="index" activeSort={sort} onClick={toggleSort} /></th>
-              <th className="px-4 py-3"><SortButton label="Part Name" sortKey="part_name" activeSort={sort} onClick={toggleSort} /></th>
-              <th className="px-4 py-3"><SortButton label="Material" sortKey="material" activeSort={sort} onClick={toggleSort} /></th>
-              <th className="px-4 py-3"><SortButton label="Qty" sortKey="quantity" activeSort={sort} onClick={toggleSort} /></th>
-              <th className="px-4 py-3"><SortButton label="Best Unit Cost" sortKey="unit_cost" activeSort={sort} onClick={toggleSort} /></th>
-              <th className="px-4 py-3"><SortButton label="Extended Cost" sortKey="extended_cost" activeSort={sort} onClick={toggleSort} /></th>
-              <th className="px-4 py-3"><SortButton label="Supplier" sortKey="supplier" activeSort={sort} onClick={toggleSort} /></th>
-              <th className="px-4 py-3"><SortButton label="Lead Time" sortKey="lead_time" activeSort={sort} onClick={toggleSort} /></th>
-              <th className="px-4 py-3"><SortButton label="Status" sortKey="status" activeSort={sort} onClick={toggleSort} /></th>
-              <th className="px-4 py-3 text-right text-[#8B7F73]">Expand</th>
+        <table className="w-full min-w-[1080px] text-[13px]">
+          <thead className="bg-canvas border-b border-line">
+            <tr className="h-8 text-left">
+              <th className="px-3 w-12"><SortButton label="#" sortKey="index" activeSort={sort} onClick={toggleSort} /></th>
+              <th className="px-3"><SortButton label="Part" sortKey="part_name" activeSort={sort} onClick={toggleSort} /></th>
+              <th className="px-3"><SortButton label="Material" sortKey="material" activeSort={sort} onClick={toggleSort} /></th>
+              <th className="px-3 text-right w-16"><SortButton label="Qty" sortKey="quantity" activeSort={sort} onClick={toggleSort} align="right" /></th>
+              <th className="px-3 text-right w-32"><SortButton label="Best unit cost" sortKey="unit_cost" activeSort={sort} onClick={toggleSort} align="right" /></th>
+              <th className="px-3 text-right w-32"><SortButton label="Extended cost" sortKey="extended_cost" activeSort={sort} onClick={toggleSort} align="right" /></th>
+              <th className="px-3"><SortButton label="Supplier" sortKey="supplier" activeSort={sort} onClick={toggleSort} /></th>
+              <th className="px-3 text-right w-24"><SortButton label="Lead time" sortKey="lead_time" activeSort={sort} onClick={toggleSort} align="right" /></th>
+              <th className="px-3 w-32"><SortButton label="Status" sortKey="status" activeSort={sort} onClick={toggleSort} /></th>
+              <th className="px-3 w-12"><span className="sr-only">Expand</span></th>
             </tr>
           </thead>
           <tbody>
             {sortedRows.length === 0 && (
               <tr>
-                <td colSpan={10} className="px-4 py-10 text-center text-sm text-[#8B7F73]">
+                <td colSpan={10} className="px-4 py-10 text-center text-[13px] text-ink-3">
                   No rows match the current filter.
                 </td>
               </tr>
@@ -288,94 +304,81 @@ function ResultsTable({ run }: { run: BomResearchRun }) {
               const riskBadges = getRiskBadges(row);
               const open = expandedId === row.item.id;
               return (
-                <>
-                  <tr key={row.item.id} className="border-b border-[#EEE6D8] align-top hover:bg-[#FCFCFC]">
-                    <td className="px-4 py-4 text-sm text-[#8B7F73]">{row.index}</td>
-                    <td className="px-4 py-4">
-                      <div className="space-y-2">
-                        <div>
-                          <p className="text-sm font-medium text-[#2B2824]">{row.item.part_name}</p>
-                          {row.item.part_number && (
-                            <p className="text-[11px] font-mono text-[#A89D91] mt-0.5">{row.item.part_number}</p>
-                          )}
+                <Fragment key={row.item.id}>
+                  <tr className={`border-t border-line first:border-t-0 align-top ${open ? 'bg-canvas' : 'hover:bg-canvas'}`}>
+                    <td className="px-3 py-2.5 num text-ink-4">{row.index}</td>
+                    <td className="px-3 py-2.5">
+                      <p className="font-medium text-ink">{row.item.part_name}</p>
+                      {row.item.part_number && (
+                        <p className="text-[11px] font-mono text-ink-4 mt-0.5">{row.item.part_number}</p>
+                      )}
+                      {riskBadges.length > 0 && (
+                        <div className="flex flex-wrap gap-1 mt-1.5">
+                          {riskBadges.map((badge) => (
+                            <Pill key={badge.key} tone={badge.tone} dot>{badge.label}</Pill>
+                          ))}
                         </div>
-                        {riskBadges.length > 0 && (
-                          <div className="flex flex-wrap gap-1.5">
-                            {riskBadges.map((badge) => (
-                              <span key={badge.key} className={`inline-flex items-center px-2 py-0.5 rounded-full border text-[10px] font-medium ${badge.className}`}>
-                                {badge.label}
-                              </span>
-                            ))}
-                          </div>
-                        )}
-                      </div>
+                      )}
                     </td>
-                    <td className="px-4 py-4 text-sm text-[#4A4038]">{row.material}</td>
-                    <td className="px-4 py-4 text-sm text-[#2B2824]">{row.item.quantity}</td>
-                    <td className="px-4 py-4 text-sm font-medium text-[#2B2824]">{formatCurrency(row.unitCost)}</td>
-                    <td className="px-4 py-4 text-sm font-medium text-[#2B2824]">{formatCurrency(row.extendedCost)}</td>
-                    <td className="px-4 py-4 text-sm text-[#4A4038]">{row.supplier}</td>
-                    <td className="px-4 py-4 text-sm text-[#4A4038]">{row.leadTime != null ? `${row.leadTime}d` : '—'}</td>
-                    <td className="px-4 py-4">
-                      <span className="inline-flex items-center rounded-full border border-[#E8E0D3] bg-[#FFFCF7] px-2.5 py-1 text-[11px] font-medium text-[#4A4038]">
-                        {row.displayStatus}
-                      </span>
+                    <td className="px-3 py-2.5 text-ink-2">{row.material}</td>
+                    <td className="px-3 py-2.5 text-right num text-ink">{row.item.quantity}</td>
+                    <td className="px-3 py-2.5 text-right num text-ink-2">{formatCurrency(row.unitCost)}</td>
+                    <td className="px-3 py-2.5 text-right num font-medium text-ink">{formatCurrency(row.extendedCost)}</td>
+                    <td className="px-3 py-2.5 text-ink-2">{row.supplier}</td>
+                    <td className="px-3 py-2.5 text-right num text-ink-2">{row.leadTime != null ? `${row.leadTime}d` : '—'}</td>
+                    <td className="px-3 py-2.5">
+                      <Pill tone={STATUS_TONE[row.sortStatus] ?? 'neutral'} dot>{row.displayStatus}</Pill>
                     </td>
-                    <td className="px-4 py-4 text-right">
+                    <td className="px-3 py-2 text-right">
                       <button
                         type="button"
                         onClick={() => setExpandedId(open ? null : row.item.id)}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#E8E0D3] text-[#8B7F73] hover:border-[#2B2824] hover:text-[#2B2824]"
+                        className="inline-flex size-7 items-center justify-center rounded-md text-ink-3 hover:bg-fill hover:text-ink"
+                        aria-label={open ? 'Collapse' : 'Expand'}
                       >
-                        {open ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                        {open ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
                       </button>
                     </td>
                   </tr>
                   {open && (
-                    <tr key={`${row.item.id}-expanded`} className="border-b border-[#EEE6D8] bg-[#FCF9F4]">
-                      <td colSpan={10} className="px-4 py-4">
-                        <div className="rounded-xl border border-[#EAEAEA] bg-white overflow-hidden">
-                          <div className="px-4 py-3 border-b border-[#EFEFEF] flex items-center justify-between gap-3 flex-wrap">
-                            <div>
-                              <p className="text-[12px] font-semibold uppercase tracking-[0.16em] text-[#8B7F73]">Supplier Comparison</p>
-                              {row.summary && <p className="text-[12px] text-[#4B5563] mt-1">{row.summary}</p>}
-                            </div>
+                    <tr className="bg-canvas">
+                      <td colSpan={10} className="px-3 pb-3">
+                        <div className="rounded-md border border-line bg-surface overflow-hidden">
+                          <div className="px-3 py-2 border-b border-line">
+                            <p className="eyebrow">Supplier comparison</p>
+                            {row.summary && <p className="text-[12.5px] text-ink-2 mt-1">{row.summary}</p>}
                           </div>
                           <div className="overflow-x-auto">
-                            <table className="w-full min-w-[760px]">
-                              <thead className="bg-[#FFFCF7] border-b border-[#EFEFEF]">
-                                <tr className="text-left text-[11px] font-semibold uppercase tracking-[0.16em] text-[#8B7F73]">
-                                  <th className="px-4 py-3">Supplier</th>
-                                  <th className="px-4 py-3">Unit Price</th>
-                                  <th className="px-4 py-3">MOQ</th>
-                                  <th className="px-4 py-3">Lead Time</th>
-                                  <th className="px-4 py-3">Tooling Cost</th>
-                                  <th className="px-4 py-3">Notes</th>
+                            <table className="w-full min-w-[760px] text-[12.5px]">
+                              <thead className="bg-canvas border-b border-line">
+                                <tr className="h-8 text-left">
+                                  <th className="eyebrow font-medium px-3">Supplier</th>
+                                  <th className="eyebrow font-medium px-3 text-right w-28">Unit price</th>
+                                  <th className="eyebrow font-medium px-3 text-right w-20">MOQ</th>
+                                  <th className="eyebrow font-medium px-3 text-right w-24">Lead time</th>
+                                  <th className="eyebrow font-medium px-3 text-right w-28">Tooling cost</th>
+                                  <th className="eyebrow font-medium px-3">Notes</th>
                                 </tr>
                               </thead>
                               <tbody>
                                 {row.item.quotes.map((quote) => (
-                                  <tr key={quote.id} className="border-b border-[#F2EDE3] last:border-b-0 align-top">
-                                    <td className="px-4 py-3 text-sm text-[#2B2824]">
+                                  <tr key={quote.id} className="border-t border-line first:border-t-0 align-top">
+                                    <td className="px-3 py-2 text-ink">
                                       <div className="flex items-center gap-2 flex-wrap">
                                         <span>{quote.supplier_name}</span>
-                                        {!quote.is_avl && (
-                                          <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-700">
-                                            ⚠️ Non-AVL
-                                          </span>
-                                        )}
+                                        {!quote.is_avl && <Pill tone="warn" dot>Non-AVL</Pill>}
                                       </div>
                                     </td>
-                                    <td className="px-4 py-3 text-sm text-[#2B2824]">{formatCurrency(Number(quote.unit_price))}</td>
-                                    <td className="px-4 py-3 text-sm text-[#4A4038]">{quote.moq}</td>
-                                    <td className="px-4 py-3 text-sm text-[#4A4038]">{quote.lead_time_days}d</td>
-                                    <td className="px-4 py-3 text-sm text-[#4A4038]">{formatCurrency(Number(quote.tooling_cost))}</td>
-                                    <td className="px-4 py-3 text-sm text-[#4B5563]">{quote.notes || '—'}</td>
+                                    <td className="px-3 py-2 text-right num text-ink">{formatCurrency(Number(quote.unit_price))}</td>
+                                    <td className="px-3 py-2 text-right num text-ink-2">{quote.moq}</td>
+                                    <td className="px-3 py-2 text-right num text-ink-2">{quote.lead_time_days}d</td>
+                                    <td className="px-3 py-2 text-right num text-ink-2">{formatCurrency(Number(quote.tooling_cost))}</td>
+                                    <td className="px-3 py-2 text-ink-3">{quote.notes || '—'}</td>
                                   </tr>
                                 ))}
                                 {row.item.quotes.length === 0 && (
                                   <tr>
-                                    <td colSpan={6} className="px-4 py-6 text-center text-sm text-[#8B7F73]">
+                                    <td colSpan={6} className="px-3 py-6 text-center text-[12.5px] text-ink-3">
                                       No supplier quotes captured for this part.
                                     </td>
                                   </tr>
@@ -387,7 +390,7 @@ function ResultsTable({ run }: { run: BomResearchRun }) {
                       </td>
                     </tr>
                   )}
-                </>
+                </Fragment>
               );
             })}
           </tbody>
@@ -406,7 +409,7 @@ export function BomResultsPanel({ runs, selectedRun, selectedRunId, onSelectRun 
       const res = await apiFetch(`/api/bom/runs/${selectedRunId}/excel/`);
       if (!res.ok) {
         const error = await res.json().catch(() => ({}));
-        throw new Error(error.detail ?? 'Failed to load Excel metadata');
+        throw new Error(error.detail ?? "Couldn't load Excel metadata");
       }
       return res.json();
     },
@@ -424,152 +427,128 @@ export function BomResultsPanel({ runs, selectedRun, selectedRunId, onSelectRun 
       const payload = (await res.json()) as BomExcelDownloadResponse;
       window.open(payload.url, '_blank', 'noopener');
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Failed to open Excel report');
+      toast.error(error instanceof Error ? error.message : "Couldn't open Excel report");
     }
   }
 
   return (
-    <section className="mb-8 space-y-5">
-      <div className="rounded-3xl border border-[#E8E0D3] bg-white overflow-hidden">
-        <div className="px-6 py-5 border-b border-[#EEE6D8] bg-[linear-gradient(135deg,#FCFCFC_0%,#F5F7FA_100%)]">
-          <div className="flex items-start justify-between gap-4 flex-wrap">
-            <div>
-              <div className="inline-flex items-center gap-2 rounded-full border border-[#E8E0D3] bg-white px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#8B7F73]">
-                <FileSpreadsheet className="w-3.5 h-3.5" />
-                BOM Research
+    <section className="mb-6 bg-surface border border-line rounded-lg shadow-xs overflow-hidden">
+      <div className="px-4 h-12 border-b border-line flex items-center justify-between gap-4">
+        <div className="flex items-baseline gap-2.5 min-w-0">
+          <span className="eyebrow inline-flex items-center gap-1.5">
+            <FileSpreadsheet className="w-3 h-3" />
+            BOM research
+          </span>
+          <h2 className="text-[13px] font-semibold text-ink tracking-normal">Results &amp; run history</h2>
+        </div>
+
+        <div className="flex items-center gap-3">
+          {selectedRun?.status === 'completed' && excelDownload && (
+            <span className="num text-[12px] text-ink-3">
+              {formatBytes(excelDownload.file_size)} · generated {formatDateTime(excelDownload.generated_at)}
+            </span>
+          )}
+          <Btn
+            variant="primary"
+            size="sm"
+            onClick={() => selectedRunId && openExcelDownload(selectedRunId)}
+            disabled={!selectedRunId || selectedRun?.status !== 'completed' || excelLoading}
+          >
+            <Download className="w-3.5 h-3.5" />
+            Download Excel
+          </Btn>
+        </div>
+      </div>
+
+      <div className="grid gap-0 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="p-4 min-w-0 border-b border-line lg:border-b-0 lg:border-r">
+          {!selectedRun ? (
+            <div className="rounded-lg border border-dashed border-line-strong">
+              <Empty title="No BOM runs yet" body="Start a BOM run to see the in-app results table and Excel export." />
+            </div>
+          ) : selectedRun.status === 'completed' ? (
+            <ResultsTable run={selectedRun} />
+          ) : (
+            <div className="rounded-lg border border-line bg-canvas px-4 py-5 flex items-start gap-3">
+              {selectedRun.status === 'failed' ? (
+                <CircleAlert className="w-4 h-4 mt-0.5 text-negative shrink-0" />
+              ) : (
+                <Clock3 className="w-4 h-4 mt-0.5 text-brand shrink-0" />
+              )}
+              <div>
+                <p className="text-[13px] font-medium text-ink">
+                  {selectedRun.status === 'failed' ? 'This BOM run failed' : 'This BOM run is still in progress'}
+                </p>
+                <p className="text-[12.5px] text-ink-3 mt-0.5">
+                  {selectedRun.status === 'failed'
+                    ? 'Reopen the run from history or start a new one once inputs are fixed.'
+                    : 'The live panel will keep polling while research continues. Results table appears when the run completes.'}
+                </p>
               </div>
-              <h2 className="text-xl font-semibold text-[#2B2824] mt-3">Results & Run History</h2>
-              <p className="text-sm text-[#8B7F73] mt-1">
-                Review sourced parts, compare supplier quotes, and reopen previous BOM research runs.
+            </div>
+          )}
+        </div>
+
+        <aside className="bg-canvas">
+          <div className="flex items-center justify-between gap-2 px-4 h-10 border-b border-line">
+            <span className="eyebrow">Run history</span>
+            <span className="num text-[12px] text-ink-3">{runs.length} run{runs.length !== 1 ? 's' : ''}</span>
+          </div>
+
+          <div className="p-3 space-y-2">
+            {runs.length === 0 && (
+              <div className="rounded-md border border-dashed border-line-strong bg-surface px-4 py-6 text-center text-[12.5px] text-ink-3">
+                No BOM runs yet.
+              </div>
+            )}
+            {runs.map((run) => {
+              const active = selectedRunId === run.id;
+              const partCount = run.line_items.length;
+              return (
+                <div
+                  key={run.id}
+                  className={`rounded-md border bg-surface px-3 py-2.5 transition-colors ${
+                    active ? 'border-brand-line ring-2 ring-brand/10' : 'border-line hover:border-line-strong'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <p className="num text-[13px] font-medium text-ink">Run #{run.id}</p>
+                      <p className="num text-[12px] text-ink-3 mt-0.5">
+                        {formatDateTime(run.completed_at ?? run.created_at)}
+                      </p>
+                    </div>
+                    <Pill tone={RUN_STATUS_TONE[run.status] ?? 'neutral'} dot>
+                      {run.status.replace(/_/g, ' ')}
+                    </Pill>
+                  </div>
+                  <div className="mt-1.5 flex items-center gap-1.5 flex-wrap text-[12px] text-ink-3">
+                    <span className="num">{partCount} part{partCount !== 1 ? 's' : ''}</span>
+                    {run.excel_s3_key && <span>· Excel ready</span>}
+                  </div>
+                  <div className="mt-2.5 flex items-center gap-1.5">
+                    <Btn size="sm" onClick={() => onSelectRun(run.id)}>
+                      View
+                    </Btn>
+                    <Btn size="sm" variant="ghost" onClick={() => openExcelDownload(run.id)} disabled={!run.excel_s3_key}>
+                      <Download className="w-3.5 h-3.5" />
+                      Download
+                    </Btn>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {selectedRun?.status === 'completed' && selectedRun.line_items.some((item) => item.quotes.some((quote) => !quote.is_avl)) && (
+            <div className="mx-3 mb-3 rounded-md border border-warn-line bg-warn-soft px-3 py-2.5 flex items-start gap-2">
+              <AlertTriangle className="w-3.5 h-3.5 text-warn mt-0.5 shrink-0" />
+              <p className="text-[12px] text-warn">
+                At least one selected run includes non-AVL supplier options. Expand affected rows to review them.
               </p>
             </div>
-
-            <div className="flex items-center gap-3 flex-wrap">
-              {selectedRun?.status === 'completed' && excelDownload && (
-                <div className="text-right">
-                  <p className="text-[12px] text-[#4B5563]">{formatBytes(excelDownload.file_size)}</p>
-                  <p className="text-[11px] text-[#A89D91]">Generated {formatDateTime(excelDownload.generated_at)}</p>
-                </div>
-              )}
-              <button
-                type="button"
-                onClick={() => selectedRunId && openExcelDownload(selectedRunId)}
-                disabled={!selectedRunId || selectedRun?.status !== 'completed' || excelLoading}
-                className="inline-flex items-center gap-2 rounded-xl bg-[#2B2824] px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#262626] disabled:cursor-not-allowed disabled:bg-[#D1D5DB]"
-              >
-                <Download className="w-4 h-4" />
-                Download Excel
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <div className="grid gap-0 lg:grid-cols-[minmax(0,1fr)_320px]">
-          <div className="p-5 border-b border-[#EEE6D8] lg:border-b-0 lg:border-r">
-            {!selectedRun ? (
-              <div className="rounded-2xl border border-dashed border-[#D6D6D6] bg-[#FFFCF7] px-6 py-12 text-center">
-                <p className="text-sm font-medium text-[#2B2824]">No BOM runs yet</p>
-                <p className="text-[12px] text-[#8B7F73] mt-1">Start a BOM run to see the in-app results table and Excel export.</p>
-              </div>
-            ) : selectedRun.status === 'completed' ? (
-              <ResultsTable run={selectedRun} />
-            ) : (
-              <div className="rounded-2xl border border-[#E8E0D3] bg-[#FFFCF7] px-6 py-10">
-                <div className="flex items-center gap-3">
-                  {selectedRun.status === 'failed' ? (
-                    <CircleAlert className="w-5 h-5 text-red-500" />
-                  ) : (
-                    <Clock3 className="w-5 h-5 text-blue-500" />
-                  )}
-                  <div>
-                    <p className="text-sm font-medium text-[#2B2824]">
-                      {selectedRun.status === 'failed' ? 'This BOM run failed' : 'This BOM run is still in progress'}
-                    </p>
-                    <p className="text-[12px] text-[#8B7F73] mt-1">
-                      {selectedRun.status === 'failed'
-                        ? 'Reopen the run from history or start a new one once inputs are fixed.'
-                        : 'The live panel will keep polling while research continues. Results table appears when the run completes.'}
-                    </p>
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-
-          <aside className="p-5 bg-[#FCFCFC]">
-            <div className="flex items-center justify-between gap-2 mb-4">
-              <div>
-                <p className="text-sm font-semibold text-[#2B2824]">Run History</p>
-                <p className="text-[12px] text-[#8B7F73] mt-0.5">{runs.length} run{runs.length !== 1 ? 's' : ''}</p>
-              </div>
-            </div>
-
-            <div className="space-y-3">
-              {runs.length === 0 && (
-                <div className="rounded-2xl border border-dashed border-[#D6D6D6] bg-white px-4 py-6 text-center text-sm text-[#8B7F73]">
-                  No BOM runs yet.
-                </div>
-              )}
-              {runs.map((run) => {
-                const active = selectedRunId === run.id;
-                const partCount = run.line_items.length;
-                return (
-                  <div
-                    key={run.id}
-                    className={`rounded-2xl border px-4 py-4 transition-colors ${
-                      active ? 'border-[#2B2824] bg-white' : 'border-[#E8E0D3] bg-white hover:border-[#B8B8B8]'
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <p className="text-sm font-medium text-[#2B2824]">Run #{run.id}</p>
-                        <p className="text-[12px] text-[#8B7F73] mt-1">
-                          {formatDateTime(run.completed_at ?? run.created_at)}
-                        </p>
-                      </div>
-                      <span className="rounded-full border border-[#E8E0D3] bg-[#FFFCF7] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#4B5563]">
-                        {run.status.replace(/_/g, ' ')}
-                      </span>
-                    </div>
-                    <div className="mt-3 flex items-center gap-2 flex-wrap text-[12px] text-[#4B5563]">
-                      <span>{partCount} part{partCount !== 1 ? 's' : ''}</span>
-                      {run.excel_s3_key && <span>• Excel ready</span>}
-                    </div>
-                    <div className="mt-4 flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => onSelectRun(run.id)}
-                        className="inline-flex items-center rounded-lg border border-[#E8E0D3] bg-white px-3 py-1.5 text-[12px] font-medium text-[#2B2824] hover:border-[#2B2824]"
-                      >
-                        View
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => openExcelDownload(run.id)}
-                        disabled={!run.excel_s3_key}
-                        className="inline-flex items-center gap-1 rounded-lg border border-[#E8E0D3] bg-white px-3 py-1.5 text-[12px] font-medium text-[#2B2824] hover:border-[#2B2824] disabled:cursor-not-allowed disabled:text-[#A89D91]"
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                        Download
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            {selectedRun?.status === 'completed' && selectedRun.line_items.some((item) => item.quotes.some((quote) => !quote.is_avl)) && (
-              <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3">
-                <div className="flex items-start gap-2">
-                  <AlertTriangle className="w-4 h-4 text-amber-600 mt-0.5" />
-                  <p className="text-[12px] text-amber-800">
-                    At least one selected run includes non-AVL supplier options. Expand affected rows to review them.
-                  </p>
-                </div>
-              </div>
-            )}
-          </aside>
-        </div>
+          )}
+        </aside>
       </div>
     </section>
   );

@@ -1,13 +1,10 @@
-'use client';
 import { useState } from 'react';
-import { Search, FolderPlus, Database, Folder, X, Files, Users, MoreVertical, Pencil, Trash2 } from 'lucide-react';
-import { TopBar } from './TopBar';
-import { ActionCard } from './ActionCard';
-import { ProjectCard } from './ProjectCard';
+import { Search, Folder, X, Users, MoreHorizontal, Pencil, Trash2, Plus, FolderOpen } from 'lucide-react';
 import { Link } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useApiClient } from '../../api/client';
 import type { Project } from '../../api/types';
+import { Btn, Empty, PageHeader, ago } from './shell/kit';
 import {
   Dialog,
   DialogContent,
@@ -33,15 +30,24 @@ import {
 
 type Tab = 'all' | 'yours' | 'shared';
 
-function SkeletonCard() {
+const ROW_GRID = 'grid grid-cols-12 gap-4 px-4 items-center';
+
+const inputCls =
+  'w-full h-9 px-3 bg-surface border border-line rounded-md text-[13px] text-ink placeholder:text-ink-4 outline-none hover:border-line-strong focus:border-brand focus:ring-2 focus:ring-brand/15 transition-colors';
+
+function SkeletonRow() {
   return (
-    <div className="bg-white border border-[#E8E0D3] rounded-xl overflow-hidden animate-pulse">
-      <div className="h-28 bg-[#F2EDE3]" />
-      <div className="p-4">
-        <div className="h-3.5 bg-[#E8E0D3] rounded w-3/4 mb-2" />
-        <div className="h-3 bg-[#E8E0D3] rounded w-1/2 mb-3" />
-        <div className="h-3 bg-[#E8E0D3] rounded w-1/4" />
+    <div className={`${ROW_GRID} h-12 border-b border-line last:border-0 animate-pulse`}>
+      <div className="col-span-6 flex items-center gap-3">
+        <div className="size-7 rounded-md bg-fill shrink-0" />
+        <div className="flex-1">
+          <div className="h-3 bg-fill rounded w-1/2 mb-1.5" />
+          <div className="h-2.5 bg-fill rounded w-1/3" />
+        </div>
       </div>
+      <div className="col-span-2 flex justify-end"><div className="h-3 bg-fill rounded w-8" /></div>
+      <div className="col-span-2"><div className="h-3 bg-fill rounded w-14" /></div>
+      <div className="col-span-2" />
     </div>
   );
 }
@@ -92,7 +98,7 @@ export function VaultPage() {
       await queryClient.invalidateQueries({ queryKey: ['projects'] });
       setRenameProject(null);
     } catch (err) {
-      setRenameError(err instanceof Error ? err.message : 'Failed to rename project');
+      setRenameError(err instanceof Error ? err.message : "Couldn't rename project");
     } finally {
       setRenaming(false);
     }
@@ -129,224 +135,219 @@ export function VaultPage() {
       setProjectName('');
       setProjectDesc('');
     } catch (err) {
-      setCreateError(err instanceof Error ? err.message : 'Failed to create project');
+      setCreateError(err instanceof Error ? err.message : "Couldn't create project");
     } finally {
       setSubmitting(false);
     }
   };
 
+  const totalFiles = projects?.reduce((sum, p) => sum + p.file_count, 0) ?? 0;
+
   return (
-    <div className="flex-1 flex flex-col h-full overflow-hidden">
-      <TopBar
+    <div className="flex-1 flex flex-col h-full overflow-hidden bg-canvas">
+      <PageHeader
         title="Projects"
-        subtitle="Upload, store, and analyze engineering files and their extracted profiles."
-      />
+        subtitle="Drawings, CAD files and the parts Orbit reads from them, grouped by program."
+        actions={
+          <Btn variant="primary" onClick={() => setDialogOpen(true)}>
+            <Plus className="size-3.5" strokeWidth={2} />
+            New project
+          </Btn>
+        }
+      >
+        {/* Tabs */}
+        <div className="px-8 flex items-center gap-5">
+          {(['all', 'yours', 'shared'] as Tab[]).map((t) => {
+            const labels: Record<Tab, string> = {
+              all: 'All projects',
+              yours: 'Your projects',
+              shared: 'Shared with you',
+            };
+            const active = tab === t;
+            return (
+              <button
+                key={t}
+                onClick={() => setTab(t)}
+                className={`h-10 -mb-px border-b-2 text-[13px] transition-colors ${
+                  active
+                    ? 'text-ink font-medium border-ink'
+                    : 'text-ink-3 border-transparent hover:text-ink'
+                }`}
+              >
+                {labels[t]}
+              </button>
+            );
+          })}
+        </div>
+      </PageHeader>
 
       <div className="flex-1 overflow-auto">
-        <div className="max-w-[1400px] mx-auto px-8 py-8">
-          {/* Action Cards */}
-          <div className="grid grid-cols-2 gap-4 mb-8">
-            <ActionCard
-              icon={FolderPlus}
-              title="Create project"
-              description="Upload a new collection of parts, drawings, and assemblies."
-              onClick={() => setDialogOpen(true)}
-            />
-            <ActionCard
-              icon={Database}
-              title="Create knowledge base"
-              description="Organize a repository of engineering files for search and reuse."
-            />
-          </div>
-
-          {/* Stats bar */}
-          {projects && projects.length > 0 && (() => {
-            const totalFiles = projects.reduce((s, p) => s + p.file_count, 0);
-            return (
-              <div className="flex items-center gap-4 mb-6 px-0.5">
-                <div className="flex items-center gap-1.5">
-                  <Folder className="w-3.5 h-3.5 text-[#A89D91]" strokeWidth={1.5} />
-                  <span className="text-[12px] text-[#8B7F73]">
-                    <span className="font-semibold text-[#2B2824]">{projects.length}</span>
-                    {' '}{projects.length === 1 ? 'project' : 'projects'}
-                  </span>
-                </div>
-                <div className="w-px h-3 bg-[#E8E0D3]" />
-                <div className="flex items-center gap-1.5">
-                  <Files className="w-3.5 h-3.5 text-[#A89D91]" strokeWidth={1.5} />
-                  <span className="text-[12px] text-[#8B7F73]">
-                    <span className="font-semibold text-[#2B2824]">{totalFiles}</span>
-                    {' '}{totalFiles === 1 ? 'file' : 'files'} total
-                  </span>
-                </div>
-              </div>
-            );
-          })()}
-
-          {/* Tabs and Search */}
-          <div className="flex items-center justify-between mb-6">
-            <div className="flex items-center gap-6">
-              {(['all', 'yours', 'shared'] as Tab[]).map((t) => {
-                const labels: Record<Tab, string> = {
-                  all: 'All projects',
-                  yours: 'Your projects',
-                  shared: 'Shared with you',
-                };
-                const active = tab === t;
-                return (
-                  <button
-                    key={t}
-                    onClick={() => setTab(t)}
-                    className={`text-sm pb-2 border-b-2 transition-colors ${
-                      active
-                        ? 'text-[#2B2824] font-medium border-[#2B2824]'
-                        : 'text-[#A89D91] font-normal border-transparent hover:text-[#8B7F73]'
-                    }`}
-                  >
-                    {labels[t]}
-                  </button>
-                );
-              })}
+        <div className="max-w-[1400px] mx-auto px-8 py-6">
+          {/* Toolbar: counts + search */}
+          <div className="flex items-center justify-between gap-4 mb-3">
+            <div className="text-[12.5px] text-ink-3 num">
+              {projects && projects.length > 0 ? (
+                <>
+                  <span className="font-medium text-ink">{projects.length}</span> {projects.length === 1 ? 'project' : 'projects'}
+                  <span className="mx-2 text-ink-4">·</span>
+                  <span className="font-medium text-ink">{totalFiles}</span> {totalFiles === 1 ? 'file' : 'files'} total
+                </>
+              ) : null}
             </div>
 
             <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#A89D91]" />
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-ink-4 pointer-events-none" />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search projects…"
-                className="w-64 pl-9 pr-8 py-1.5 bg-white border border-[#E8E0D3] rounded-lg text-sm text-[#2B2824] placeholder:text-[#A89D91] focus:outline-none focus:border-[#C4B8A8] focus:shadow-sm transition-all"
+                className="w-64 h-8 pl-8 pr-8 bg-surface border border-line rounded-md text-[13px] text-ink placeholder:text-ink-4 outline-none hover:border-line-strong focus:border-brand focus:ring-2 focus:ring-brand/15 transition-colors"
               />
               {search && (
                 <button
                   onClick={() => setSearch('')}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#A89D91] hover:text-[#8B7F73] transition-colors"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-ink-4 hover:text-ink-2 transition-colors"
+                  title="Clear search"
                 >
-                  <X className="w-3.5 h-3.5" />
+                  <X className="size-3.5" />
                 </button>
               )}
             </div>
           </div>
 
-          {/* Project Grid */}
-          {isLoading && (
-            <div className="grid grid-cols-4 gap-4">
-              {Array.from({ length: 8 }).map((_, i) => <SkeletonCard key={i} />)}
+          <div className="bg-surface border border-line rounded-lg shadow-xs overflow-hidden">
+            {/* Header row */}
+            <div className={`${ROW_GRID} h-8 bg-canvas border-b border-line`}>
+              <div className="col-span-6"><span className="eyebrow">Project</span></div>
+              <div className="col-span-2 text-right"><span className="eyebrow">Files</span></div>
+              <div className="col-span-2"><span className="eyebrow">Created</span></div>
+              <div className="col-span-2" />
             </div>
-          )}
 
-          {isError && (
-            <div className="flex flex-col items-center justify-center py-20 text-center">
-              <div className="w-12 h-12 bg-[#FEF2F2] rounded-xl flex items-center justify-center mb-4">
-                <Folder className="w-6 h-6 text-[#DC2626]" strokeWidth={1.5} />
-              </div>
-              <p className="text-[#2B2824] font-medium mb-1">Failed to load projects</p>
-              <p className="text-[#8B7F73] text-sm">Check that the API server is running on port 8000.</p>
-            </div>
-          )}
+            {isLoading && Array.from({ length: 6 }).map((_, i) => <SkeletonRow key={i} />)}
 
-          {projects && (() => {
-            if (tab === 'shared') {
-              return (
-                <div className="flex flex-col items-center justify-center py-24 text-center">
-                  <div className="w-14 h-14 bg-[#F2EDE3] rounded-2xl flex items-center justify-center mb-4">
-                    <Users className="w-7 h-7 text-[#A89D91]" strokeWidth={1.5} />
+            {isError && (
+              <Empty
+                icon={<Folder className="size-4 text-negative" strokeWidth={1.75} />}
+                title="Couldn't load projects"
+                body="Orbit couldn't reach the server. Refresh the page or try again in a minute."
+              />
+            )}
+
+            {projects && (() => {
+              if (tab === 'shared') {
+                return (
+                  <Empty
+                    icon={<Users className="size-4" strokeWidth={1.75} />}
+                    title="No shared projects yet"
+                    body="Projects your teammates share with you show up here."
+                  />
+                );
+              }
+
+              const q = search.trim().toLowerCase();
+              const filtered = q
+                ? projects.filter(p =>
+                    p.name.toLowerCase().includes(q) ||
+                    (p.description ?? '').toLowerCase().includes(q)
+                  )
+                : projects;
+
+              if (projects.length === 0) {
+                return (
+                  <Empty
+                    icon={<FolderOpen className="size-4" strokeWidth={1.75} />}
+                    title="No projects yet"
+                    body="Create a project and drop in a STEP file or PDF drawing. Orbit turns it into a costed parts list."
+                    action={
+                      <Btn variant="primary" onClick={() => setDialogOpen(true)}>
+                        <Plus className="size-3.5" strokeWidth={2} />
+                        Create project
+                      </Btn>
+                    }
+                  />
+                );
+              }
+
+              if (filtered.length === 0) {
+                return (
+                  <Empty
+                    icon={<Search className="size-4" strokeWidth={1.75} />}
+                    title={`No results for "${search}"`}
+                    action={<Btn size="sm" onClick={() => setSearch('')}>Clear search</Btn>}
+                  />
+                );
+              }
+
+              return filtered.map((project) => (
+                <div
+                  key={project.id}
+                  className={`${ROW_GRID} relative h-12 border-b border-line last:border-0 hover:bg-canvas transition-colors group/row`}
+                >
+                  {/* Whole-row link */}
+                  <Link
+                    to={`/project/${project.id}`}
+                    className="absolute inset-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/30"
+                    aria-label={`Open ${project.name}`}
+                  />
+                  <div className="col-span-6 flex items-center gap-3 min-w-0 pointer-events-none">
+                    <div className="size-7 rounded-md bg-fill border border-line flex items-center justify-center shrink-0">
+                      <Folder className="size-3.5 text-ink-3" strokeWidth={1.75} />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[13px] font-medium text-ink truncate group-hover/row:text-brand transition-colors">{project.name}</p>
+                      {project.description ? (
+                        <p className="text-[12px] text-ink-3 truncate">{project.description}</p>
+                      ) : (
+                        <p className="text-[12px] text-ink-4">No description</p>
+                      )}
+                    </div>
                   </div>
-                  <p className="text-[#2B2824] font-medium mb-1">No shared projects yet</p>
-                  <p className="text-[#A89D91] text-sm">Projects shared with you will appear here.</p>
-                </div>
-              );
-            }
-
-            const q = search.trim().toLowerCase();
-            const filtered = q
-              ? projects.filter(p =>
-                  p.name.toLowerCase().includes(q) ||
-                  (p.description ?? '').toLowerCase().includes(q)
-                )
-              : projects;
-
-            if (projects.length === 0) {
-              return (
-                <div className="flex flex-col items-center justify-center py-24 text-center">
-                  <div
-                    onClick={() => setDialogOpen(true)}
-                    className="w-20 h-20 border-2 border-dashed border-[#E8E0D3] rounded-2xl flex items-center justify-center mb-5 cursor-pointer hover:border-[#C4B8A8] hover:bg-[#FFFCF7] transition-all group/icon"
-                  >
-                    <Folder className="w-8 h-8 text-[#D1D5DB] group-hover/icon:text-[#A89D91] transition-colors" strokeWidth={1.5} />
+                  <div className="col-span-2 text-right pointer-events-none">
+                    <span className="text-[12.5px] text-ink num">{project.file_count}</span>
                   </div>
-                  <p className="text-[#2B2824] text-[14px] font-semibold mb-1.5">No projects yet</p>
-                  <p className="text-[#A89D91] text-[13px] mb-5 max-w-xs">Create your first project to start uploading engineering files and extracting metadata.</p>
-                  <button
-                    onClick={() => setDialogOpen(true)}
-                    className="px-4 py-2 bg-[#2B2824] text-white text-[13px] font-medium rounded-lg hover:bg-[#3D3530] transition-colors"
-                  >
-                    Create project
-                  </button>
-                </div>
-              );
-            }
-
-            if (filtered.length === 0) {
-              return (
-                <div className="flex flex-col items-center justify-center py-24 text-center">
-                  <div className="w-14 h-14 bg-[#F2EDE3] rounded-2xl flex items-center justify-center mb-4">
-                    <Search className="w-7 h-7 text-[#A89D91]" strokeWidth={1.5} />
+                  <div className="col-span-2 pointer-events-none">
+                    <span className="text-[12.5px] text-ink-3 num" title={new Date(project.created_at).toLocaleString()}>
+                      {ago(project.created_at)}
+                    </span>
                   </div>
-                  <p className="text-[#2B2824] font-medium mb-1">No results for "{search}"</p>
-                  <button onClick={() => setSearch('')} className="text-[#8B7F73] text-sm hover:text-[#2B2824] transition-colors">
-                    Clear search
-                  </button>
-                </div>
-              );
-            }
-
-            return (
-              <div className="grid grid-cols-4 gap-4">
-                {filtered.map((project) => (
-                  <div key={project.id} className="relative group/card">
-                    <Link to={`/project/${project.id}`}>
-                      <ProjectCard
-                        name={project.name}
-                        fileCount={project.file_count}
-                        description={project.description}
-                      />
-                    </Link>
+                  <div className="col-span-2 flex justify-end relative z-10">
                     <Popover>
                       <PopoverTrigger asChild>
                         <button
-                          className="absolute top-2.5 right-2.5 z-10 opacity-0 group-hover/card:opacity-100 w-7 h-7 flex items-center justify-center rounded-md bg-white border border-[#E8E0D3] text-[#8B7F73] hover:text-[#2B2824] hover:border-[#C4B8A8] transition-all shadow-sm"
+                          className="size-7 flex items-center justify-center rounded-md text-ink-3 hover:text-ink hover:bg-fill-2 opacity-0 group-hover/row:opacity-100 data-[state=open]:opacity-100 focus-visible:opacity-100 transition-all"
+                          title="Project actions"
                         >
-                          <MoreVertical className="w-3.5 h-3.5" />
+                          <MoreHorizontal className="size-4" />
                         </button>
                       </PopoverTrigger>
-                      <PopoverContent align="end" sideOffset={6} className="w-36 p-1">
+                      <PopoverContent align="end" sideOffset={4} className="w-40 p-1">
                         <button
-                          className="w-full flex items-center gap-2 px-2.5 py-1.5 text-[13px] text-[#2B2824] rounded hover:bg-[#F2EDE3] transition-colors"
+                          className="w-full flex items-center gap-2 h-8 px-2 text-[13px] text-ink rounded-md hover:bg-fill transition-colors"
                           onClick={() => {
                             setRenameProject(project);
                             setRenameValue(project.name);
                             setRenameError('');
                           }}
                         >
-                          <Pencil className="w-3.5 h-3.5 text-[#8B7F73]" />
+                          <Pencil className="size-3.5 text-ink-3" />
                           Rename
                         </button>
                         <button
-                          className="w-full flex items-center gap-2 px-2.5 py-1.5 text-[13px] text-[#DC2626] rounded hover:bg-[#FEF2F2] transition-colors"
+                          className="w-full flex items-center gap-2 h-8 px-2 text-[13px] text-negative rounded-md hover:bg-negative-soft transition-colors"
                           onClick={() => setDeleteProject(project)}
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <Trash2 className="size-3.5" />
                           Delete
                         </button>
                       </PopoverContent>
                     </Popover>
                   </div>
-                ))}
-              </div>
-            );
-          })()}
+                </div>
+              ));
+            })()}
+          </div>
         </div>
       </div>
 
@@ -361,36 +362,27 @@ export function VaultPage() {
           </DialogHeader>
           <div className="space-y-4 py-2">
             {renameError && (
-              <p className="text-sm text-[#DC2626] bg-[#FEF2F2] border border-[#FECACA] rounded-lg px-3 py-2">
+              <p className="text-[13px] text-negative bg-negative-soft border border-negative-line rounded-md px-3 py-2">
                 {renameError}
               </p>
             )}
             <div className="space-y-1.5">
-              <label className="text-[#4A4038] text-xs font-medium">Project name</label>
+              <label className="block text-[12px] font-medium text-ink-2">Project name</label>
               <input
                 type="text"
                 value={renameValue}
                 onChange={(e) => setRenameValue(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && handleRenameProject()}
                 autoFocus
-                className="w-full px-3 py-2.5 bg-white border border-[#E8E0D3] rounded-lg text-sm text-[#2B2824] placeholder:text-[#A89D91] focus:outline-none focus:border-[#2B2824] focus:ring-1 focus:ring-[#2B2824] transition-all"
+                className={inputCls}
               />
             </div>
           </div>
           <DialogFooter>
-            <button
-              onClick={() => setRenameProject(null)}
-              className="px-4 py-2 text-sm text-[#8B7F73] hover:text-[#2B2824] transition-colors"
-            >
-              Cancel
-            </button>
-            <button
-              onClick={handleRenameProject}
-              disabled={!renameValue.trim() || renaming}
-              className="px-4 py-2 bg-[#2B2824] text-white text-sm font-medium rounded-lg hover:bg-[#3D3530] disabled:opacity-50 transition-colors"
-            >
-              {renaming ? 'Saving...' : 'Save'}
-            </button>
+            <Btn variant="ghost" onClick={() => setRenameProject(null)}>Cancel</Btn>
+            <Btn variant="primary" onClick={handleRenameProject} disabled={!renameValue.trim() || renaming}>
+              {renaming ? 'Saving…' : 'Save'}
+            </Btn>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -412,9 +404,9 @@ export function VaultPage() {
             <AlertDialogAction
               onClick={handleDeleteProject}
               disabled={deleting}
-              className="bg-[#DC2626] hover:bg-[#B91C1C] focus:ring-[#DC2626]"
+              className="bg-negative text-white hover:bg-negative/90 focus:ring-negative"
             >
-              {deleting ? 'Deleting...' : 'Delete'}
+              {deleting ? 'Deleting…' : 'Delete'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -429,48 +421,39 @@ export function VaultPage() {
 
           <div className="space-y-4 py-2">
             {createError && (
-              <p className="text-sm text-[#DC2626] bg-[#FEF2F2] border border-[#FECACA] rounded-lg px-3 py-2">
+              <p className="text-[13px] text-negative bg-negative-soft border border-negative-line rounded-md px-3 py-2">
                 {createError}
               </p>
             )}
             <div className="space-y-1.5">
-              <label className="text-[#4A4038] text-xs font-medium">Project name</label>
+              <label className="block text-[12px] font-medium text-ink-2">Project name</label>
               <input
                 type="text"
                 value={projectName}
                 onChange={(e) => setProjectName(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && handleCreateProject()}
-                placeholder="e.g. Gearbox Assembly Rev B"
+                placeholder="e.g. Gearbox assembly, Rev B"
                 autoFocus
-                className="w-full px-3 py-2.5 bg-white border border-[#E8E0D3] rounded-lg text-sm text-[#2B2824] placeholder:text-[#A89D91] focus:outline-none focus:border-[#2B2824] focus:ring-1 focus:ring-[#2B2824] transition-all"
+                className={inputCls}
               />
             </div>
             <div className="space-y-1.5">
-              <label className="text-[#4A4038] text-xs font-medium">Description <span className="text-[#A89D91]">(optional)</span></label>
+              <label className="block text-[12px] font-medium text-ink-2">Description <span className="text-ink-4">(optional)</span></label>
               <textarea
                 value={projectDesc}
                 onChange={(e) => setProjectDesc(e.target.value)}
                 placeholder="What is this project for?"
                 rows={3}
-                className="w-full px-3 py-2.5 bg-white border border-[#E8E0D3] rounded-lg text-sm text-[#2B2824] placeholder:text-[#A89D91] focus:outline-none focus:border-[#2B2824] focus:ring-1 focus:ring-[#2B2824] transition-all resize-none"
+                className={`${inputCls} h-auto py-2 resize-none`}
               />
             </div>
           </div>
 
           <DialogFooter>
-            <button
-              onClick={() => setDialogOpen(false)}
-              className="px-4 py-2 text-sm text-[#8B7F73] hover:text-[#2B2824] transition-colors"
-            >
-              Cancel
-            </button>
-            <button
-              onClick={handleCreateProject}
-              disabled={!projectName.trim() || submitting}
-              className="px-4 py-2 bg-[#2B2824] text-white text-sm font-medium rounded-lg hover:bg-[#3D3530] disabled:opacity-50 transition-colors"
-            >
-              {submitting ? 'Creating...' : 'Create project'}
-            </button>
+            <Btn variant="ghost" onClick={() => setDialogOpen(false)}>Cancel</Btn>
+            <Btn variant="primary" onClick={handleCreateProject} disabled={!projectName.trim() || submitting}>
+              {submitting ? 'Creating…' : 'Create project'}
+            </Btn>
           </DialogFooter>
         </DialogContent>
       </Dialog>
