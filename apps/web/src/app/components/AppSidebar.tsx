@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useClerk, useUser } from "@clerk/clerk-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
@@ -98,21 +98,23 @@ export function AppSidebar() {
   useCommandMenuHotkey(setCmdOpen);
   const [menuOpen, setMenuOpen] = useState(false);
 
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const [projectName, setProjectName] = useState("");
-  const [projectDesc, setProjectDesc] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-  const [createError, setCreateError] = useState("");
-
   // "?new=1" (from the command menu or empty states) opens the create dialog.
-  useEffect(() => {
-    if (searchParams.get("new") === "1") {
-      setDialogOpen(true);
+  // The URL param is derived into `dialogOpen` and cleared when the dialog closes.
+  const openedFromUrl = searchParams.get("new") === "1";
+  const [openedManually, setOpenedManually] = useState(false);
+  const dialogOpen = openedManually || openedFromUrl;
+  const setDialogOpen = (open: boolean) => {
+    setOpenedManually(open);
+    if (!open && openedFromUrl) {
       const next = new URLSearchParams(searchParams);
       next.delete("new");
       setSearchParams(next, { replace: true });
     }
-  }, [searchParams, setSearchParams]);
+  };
+  const [projectName, setProjectName] = useState("");
+  const [projectDesc, setProjectDesc] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [createError, setCreateError] = useState("");
 
   const { data: projects } = useQuery<Project[]>({
     queryKey: ["projects"],

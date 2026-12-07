@@ -33,6 +33,8 @@ eggs/
 .eggs/
 lib/
 lib64/
+# Python's lib/ rule above must not swallow frontend source folders.
+!apps/web/src/**/lib/
 parts/
 sdist/
 var/
