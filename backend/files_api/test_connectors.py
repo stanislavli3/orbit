@@ -20,7 +20,9 @@ def project(db, user):
 
 @pytest.fixture(autouse=True)
 def no_embeddings():
-    with patch("files_api.embeddings.generate_embedding", return_value=[]):
+    # Patch the caller, not files_api.embeddings.generate_embedding: modules first
+    # imported during the patch (tasks, assistant.rag) would keep the mock for good.
+    with patch("files_api.connectors._embed"):
         yield
 
 

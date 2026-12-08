@@ -32,7 +32,7 @@ export function SearchPage() {
   });
 
   return (
-    <div className="flex-1 flex flex-col h-full bg-canvas">
+    <div className="flex-1 min-w-0 flex flex-col h-full bg-canvas">
       <PageHeader
         eyebrow="Workspace"
         title="Search"

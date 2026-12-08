@@ -2,6 +2,8 @@ export interface Project {
   id: number;
   name: string;
   description: string;
+  sourcing_context?: string;
+  harsh_environment?: boolean;
   owner: number;
   created_at: string;
   file_count: number;
@@ -144,6 +146,8 @@ export interface BomQuestion {
   type: 'single_select' | 'multi_select' | 'text';
   text: string;
   options?: string[] | null;
+  /** Single-select that also takes a typed answer (e.g. a material not in the list). */
+  allow_other?: boolean;
   default?: string;
   context_file?: string | null;
   matched_contact?: BomMatchedContact | null;
@@ -161,6 +165,8 @@ export interface SupplierQuote {
   id: number;
   supplier_name: string;
   unit_price: string;
+  /** Set when unit_price is for a pack (spool, resin bottle) that prints this many parts. */
+  parts_per_pack?: number | null;
   moq: number;
   lead_time_days: number;
   tooling_cost: string;
@@ -182,12 +188,16 @@ export interface BomLineItem {
   material_spec: string;
   quantity: number;
   status: 'pending' | 'researching' | 'sourced' | 'needs_input';
+  /** The engineer-validated parts list row this line was seeded from. */
+  bom_row: number | null;
   quotes: SupplierQuote[];
 }
 
 export interface BomResearchRun {
   id: number;
   project: number;
+  /** The approved parts list this run sources; null for project-wide runs. */
+  bom: number | null;
   status: 'gathering_inputs' | 'researching' | 'generating_report' | 'awaiting_team_input' | 'completed' | 'failed';
   inputs_json: Record<string, unknown>;
   research_log: unknown[];
@@ -327,6 +337,8 @@ export interface SessionMessage {
 
 export interface SessionMessagesResponse {
   session_id: string;
+  project_id: number | null;
+  project_name: string | null;
   messages: SessionMessage[];
 }
 
@@ -341,7 +353,16 @@ export interface BomRow {
   description: string;
   material: string;
   process: string;
+  /** Per finished product. */
   quantity: number;
+  /** What you buy, e.g. "bottle of resin", "pack of 100". */
+  purchase_unit: string;
+  /** How many of this part one purchase unit makes; null = bought one each. */
+  parts_per_unit: number | null;
+  /** quantity × the list's build_quantity. */
+  total_needed: number;
+  /** Packs / bottles to buy, rounded up. */
+  units_to_buy: number;
   spec: string;
   revision: string;
   confidence: number;
@@ -349,22 +370,34 @@ export interface BomRow {
   sources: Record<string, string>;
   edited: boolean;
   needs_review: boolean;
+  /** Required engineering fields still empty before purchasing can source the line. */
+  missing: RequiredField[];
+  sourcing_status: '' | 'rfq_sent' | 'sourced';
   /** SCRUM-74: prototype / entered unit price and where it came from. */
   entered_price: string | null;
   entered_price_note: string;
 }
 
+export type RequiredField = 'description' | 'quantity' | 'material' | 'process';
+
 export interface Bom {
   id: number;
   reference: string;
   project: number;
+  project_name: string;
   source_file: number | null;
   source_name: string;
   status: BomStatus;
   error: string;
+  /** How many finished products this list builds. */
+  build_quantity: number;
   approved_at: string | null;
   created_at: string;
   review_count: number;
+  /** Rows still missing required engineering data. */
+  missing_count: number;
+  /** Latest supplier research run started from this parts list. */
+  latest_run_id: number | null;
   rows: BomRow[];
 }
 
@@ -445,6 +478,10 @@ export interface HandoffLine {
   material: string;
   process: string;
   quantity: number;
+  total_needed: number;
+  purchase_unit: string;
+  parts_per_unit: number | null;
+  units_to_buy: number;
   spec: string;
   revision: string;
   explanation: string;
@@ -811,6 +848,19 @@ export interface RfqDraft {
   quantity: number | null;
   due_date: string | null;
   notes: string;
+  /** Best supplier from Orbit's research for this row: shown to the buyer, never sent. */
+  research: {
+    supplier_name: string;
+    unit_price: string;
+    parts_per_pack: number;
+    per_part: string;
+    moq: number;
+    lead_time_days: number;
+    source_url: string;
+  } | null;
+  /** The drafted email. The buyer sends it from their own mail; Orbit never sends it. */
+  email_subject: string;
+  email_body: string;
   assumptions: string[];
   created_at: string;
   updated_at: string;

@@ -7,7 +7,7 @@ class ProjectSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Project
-        fields = ["id", "name", "description", "owner", "created_at", "file_count"]
+        fields = ["id", "name", "description", "sourcing_context", "harsh_environment", "owner", "created_at", "file_count"]
         read_only_fields = ["id", "owner", "created_at", "file_count"]
 
     def get_file_count(self, obj):

@@ -36,6 +36,7 @@ import {
 } from 'recharts';
 import type { BomResearchRun, BomLineItem, SupplierQuote } from '../../api/types';
 import { Stat } from './shell/kit';
+import { bestQuote, costPerPart, extendedCost } from './quoteCost';
 
 // ── Palette ──────────────────────────────────────────────────────────────────
 // Kept under the historical name PAPER (imported by the analytics pages); every
@@ -65,12 +66,7 @@ const CURSOR = { fill: 'var(--fill)' };
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 function getBestQuote(item: BomLineItem): SupplierQuote | null {
-  if (!item.quotes.length) return null;
-  return [...item.quotes].sort((a, b) => {
-    const aCost = Number(a.landed_cost_usd ?? a.unit_price);
-    const bCost = Number(b.landed_cost_usd ?? b.unit_price);
-    return aCost - bCost || a.lead_time_days - b.lead_time_days;
-  })[0];
+  return bestQuote(item.quotes);
 }
 
 export function formatCurrency(value: number | null | undefined): string {
@@ -152,8 +148,8 @@ export function BomAnalyticsDeck({ run }: { run: BomResearchRun }) {
     const items = run.line_items ?? [];
     const rows = items.map((item) => {
       const best = getBestQuote(item);
-      const unitCost = best ? Number(best.landed_cost_usd ?? best.unit_price) : null;
-      const extended = unitCost != null ? unitCost * item.quantity : null;
+      const unitCost = best ? costPerPart(best) : null;
+      const extended = best ? extendedCost(best, item.quantity) : null;
       const resultsSection = ((run.results_json ?? {}) as Record<string, unknown>)[`item_${item.id}`] as Record<string, unknown> | undefined;
       const riskFlags = (resultsSection?.risk_flags as string[] | undefined) ?? [];
       return {
@@ -242,7 +238,6 @@ export function BomAnalyticsDeck({ run }: { run: BomResearchRun }) {
     const riskCategories = [
       { key: 'single-source',            label: 'Single source',     color: PAPER.brick },
       { key: 'long-lead-time',           label: 'Long lead',         color: PAPER.honey },
-      { key: 'compliance-gap',           label: 'Compliance gap',    color: PAPER.brick },
       { key: 'geographic-concentration', label: 'Geo concentration', color: PAPER.honey },
       { key: 'cost-outlier',             label: 'Cost outlier',      color: PAPER.brick },
     ];
@@ -275,7 +270,7 @@ export function BomAnalyticsDeck({ run }: { run: BomResearchRun }) {
       findings.push({
         tone: 'positive',
         title: `${avlCoverage.toFixed(0)}% AVL coverage — supply base is healthy`,
-        body: `Quality and compliance risk are mitigated. Focus remaining effort on the long-lead minority to compress time-to-market.`,
+        body: `Supplier and lead-time risk is contained. Focus remaining effort on the long-lead minority to compress time-to-market.`,
       });
     }
     if (leadBins.find((b) => b.label === '> 90 d' && b.count > 0)) {
@@ -290,7 +285,7 @@ export function BomAnalyticsDeck({ run }: { run: BomResearchRun }) {
       findings.push({
         tone: 'positive',
         title: `No risk flags raised across ${items.length} line item${items.length !== 1 ? 's' : ''}`,
-        body: `Based on supplier coverage, lead times, and compliance signals, this BOM is investment-ready. Lock in quotes before market conditions shift.`,
+        body: `Based on supplier coverage and lead times, this BOM is investment-ready. Lock in quotes before market conditions shift.`,
       });
     }
     if (needsInputCount > 0) {
@@ -353,7 +348,7 @@ export function BomAnalyticsDeck({ run }: { run: BomResearchRun }) {
         </div>
         <div className="col-span-12 lg:col-span-5">
           <Exhibit index={2} title="Supply-base posture — AVL vs non-AVL"
-            kicker={analytics.totalSpend > 0 ? (analytics.avlCoverage >= 80 ? `Approved-vendor coverage is strong. Quality and compliance risk is contained.` : `Non-AVL exposure is material. Qualify these suppliers before production PO.`) : 'Spend unknown — cannot assess posture.'}
+            kicker={analytics.totalSpend > 0 ? (analytics.avlCoverage >= 80 ? `Approved-vendor coverage is strong.` : `Non-AVL exposure is material. Qualify these suppliers before production PO.`) : 'Spend unknown — cannot assess posture.'}
             className="h-[360px]">
             {analytics.totalSpend > 0 ? (
               <ResponsiveContainer width="100%" height="100%">
@@ -539,9 +534,8 @@ export function computeAnalyticsSummary(run: BomResearchRun) {
   const items = run.line_items ?? [];
   const rows = items.map((item) => {
     const best = getBestQuote(item);
-    const unitCost = best ? Number(best.landed_cost_usd ?? best.unit_price) : null;
     return {
-      extended: unitCost != null ? unitCost * item.quantity : null,
+      extended: best ? extendedCost(best, item.quantity) : null,
       isAvl: best?.is_avl ?? false,
       riskFlags: (((run.results_json ?? {}) as Record<string, unknown>)[`item_${item.id}`] as {risk_flags?: string[]} | undefined)?.risk_flags ?? [],
     };

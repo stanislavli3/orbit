@@ -9,6 +9,7 @@ from rest_framework import permissions, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from core.llm import MODEL, response_text
 from core.usage import tracked_create
 from projects.models import Project
 from files_api.models import UploadedFile
@@ -42,6 +43,14 @@ class ChatView(APIView):
 
         if not session:
             session = ChatSession.objects.create(user=request.user, project=project)
+        elif "project_id" in request.data:
+            # The user can switch project mid-conversation (null = all projects).
+            if session.project_id != (project.id if project else None):
+                session.project = project
+                session.save(update_fields=["project"])
+        else:
+            # No project sent: keep the conversation's saved scope.
+            project = session.project
 
         # Load history BEFORE saving the current message to avoid duplication
         history: List[dict] = list(
@@ -58,6 +67,10 @@ class ChatView(APIView):
             top_k=5,
         )
         context_block = build_context_prompt(relevant_files)
+        if project and project.sourcing_context.strip():
+            context_block = (f"Project sourcing context (set by the user for '{project.name}'; "
+                             f"use it for material, process and supplier questions):\n"
+                             f"{project.sourcing_context.strip()[:1500]}\n\n{context_block}")
         system_prompt = build_system_prompt(context_block)
 
         api_key = os.getenv("ANTHROPIC_API_KEY")
@@ -76,12 +89,12 @@ class ChatView(APIView):
             completion = tracked_create(
                 client, path="query", operation="assistant_chat", user=request.user,
                 target=f"session:{session.session_id}",
-                model="claude-sonnet-4-6",
-                max_tokens=1024,
+                model=MODEL,
+                max_tokens=2048,
                 system=system_prompt,
                 messages=messages_payload,
             )
-            content = completion.content[0].text.strip()
+            content = response_text(completion)
         except Exception:
             return self._graceful_failure(
                 session, relevant_files, "AI assistant is not configured."
@@ -175,7 +188,12 @@ class SessionMessagesView(APIView):
             }
             for msg in messages
         ]
-        return Response({"session_id": str(session.session_id), "messages": data})
+        return Response({
+            "session_id": str(session.session_id),
+            "project_id": session.project_id,
+            "project_name": session.project.name if session.project else None,
+            "messages": data,
+        })
 
 
 class SessionStarView(APIView):

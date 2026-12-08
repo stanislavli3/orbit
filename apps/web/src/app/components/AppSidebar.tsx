@@ -5,10 +5,13 @@ import { useLocation, useNavigate, useSearchParams } from "react-router";
 import {
   Calculator,
   ChevronsUpDown,
+  ClipboardList,
   Database,
+  FileText,
   FolderOpen,
   History,
   Home,
+  Inbox,
   Layers,
   Library,
   LogOut,
@@ -26,27 +29,55 @@ import { useLens, type Lens } from "../lib/lens";
 
 type NavItem = { label: string; path: string; icon: typeof Home; match: (p: string) => boolean };
 
-const NAV: { title: string; items: NavItem[] }[] = [
-  {
-    title: "Workspace",
-    items: [
-      { label: "Home", path: "/", icon: Home, match: (p) => p === "/" },
-      { label: "Projects", path: "/vault", icon: FolderOpen, match: (p) => p === "/vault" || p.startsWith("/project/") },
-      { label: "Parts & BOMs", path: "/bom", icon: Layers, match: (p) => p.startsWith("/bom") || p.startsWith("/handoff") },
-      { label: "Should-cost", path: "/estimate", icon: Calculator, match: (p) => p.startsWith("/estimate") },
-      { label: "Part memory", path: "/parts", icon: Database, match: (p) => p.startsWith("/parts") },
-    ],
-  },
-  {
-    title: "Knowledge",
-    items: [
-      { label: "Ask Orbit", path: "/assistant", icon: MessageSquare, match: (p) => p.startsWith("/assistant") },
-      { label: "Library", path: "/library", icon: Library, match: (p) => p.startsWith("/library") },
-      { label: "Extraction runs", path: "/extraction-runs", icon: Wrench, match: (p) => p.startsWith("/extraction-runs") },
-      { label: "History", path: "/history", icon: History, match: (p) => p.startsWith("/history") },
-    ],
-  },
+const KNOWLEDGE: NavItem[] = [
+  { label: 'Ask Orbit', path: '/assistant', icon: MessageSquare, match: (p) => p.startsWith('/assistant') },
+  { label: 'Library', path: '/library', icon: Library, match: (p) => p.startsWith('/library') },
+  { label: 'Extraction runs', path: '/extraction-runs', icon: Wrench, match: (p) => p.startsWith('/extraction-runs') },
+  { label: 'History', path: '/history', icon: History, match: (p) => p.startsWith('/history') },
 ];
+
+const HOME: NavItem = { label: 'Home', path: '/', icon: Home, match: (p) => p === '/' };
+const PROJECTS: NavItem = { label: 'Projects', path: '/vault', icon: FolderOpen, match: (p) => p === '/vault' || p.startsWith('/project/') };
+const PART_MEMORY: NavItem = { label: 'Part memory', path: '/parts', icon: Database, match: (p) => p.startsWith('/parts') };
+
+/**
+ * The lens picks the toolset. Engineering defines what to buy and approves it;
+ * Purchasing sources what engineering approved. Both share projects and knowledge.
+ */
+const NAV: Record<Lens, { title: string; items: NavItem[] }[]> = {
+  engineering: [
+    {
+      title: 'Engineering',
+      items: [
+        HOME,
+        PROJECTS,
+        { label: 'Parts lists', path: '/boms', icon: ClipboardList, match: (p) => p === '/boms' || /^\/boms\/\d+$/.test(p) },
+        { label: 'Should-cost', path: '/estimate', icon: Calculator, match: (p) => p.startsWith('/estimate') },
+        PART_MEMORY,
+      ],
+    },
+    { title: 'Knowledge', items: KNOWLEDGE },
+  ],
+  purchasing: [
+    {
+      title: 'Purchasing',
+      items: [
+        HOME,
+        PROJECTS,
+        {
+          label: 'Purchasing inbox',
+          path: '/purchasing',
+          icon: Inbox,
+          match: (p) => p === '/purchasing' || p.startsWith('/handoff') || p.endsWith('/quote-check'),
+        },
+        { label: 'RFQs', path: '/rfqs', icon: FileText, match: (p) => p.startsWith('/rfqs') },
+        { label: 'Supplier research', path: '/bom', icon: Layers, match: (p) => p === '/bom' || p.startsWith('/bom/') },
+        PART_MEMORY,
+      ],
+    },
+    { title: 'Knowledge', items: KNOWLEDGE },
+  ],
+};
 
 function OrbitMark() {
   return (
@@ -86,6 +117,7 @@ function LensSwitch() {
 }
 
 export function AppSidebar() {
+  const { lens } = useLens();
   const location = useLocation();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -188,7 +220,7 @@ export function AppSidebar() {
       </div>
 
       <nav className="flex-1 overflow-y-auto px-2 pt-4 pb-3 space-y-4">
-        {NAV.map((group) => (
+        {NAV[lens].map((group) => (
           <div key={group.title}>
             <div className="eyebrow px-2 mb-1">{group.title}</div>
             {group.items.map((item) => {

@@ -147,7 +147,7 @@ export function QuoteCheckPage() {
   const loading = report.isLoading || rfqs.isLoading;
 
   return (
-    <div className="flex-1 h-full overflow-y-auto">
+    <div className="flex-1 min-w-0 h-full overflow-y-auto">
       <PageHeader
         eyebrow={
           <button onClick={() => navigate(`/boms/${bomId}`)} className="inline-flex items-center gap-1 hover:text-ink">
@@ -159,7 +159,7 @@ export function QuoteCheckPage() {
         actions={
           <>
             <Btn variant="secondary" onClick={() => navigate(`/handoff/${bomId}`)}>
-              Buyer handoff
+              Buyer workspace
             </Btn>
             <Btn variant="primary" onClick={copySummary} disabled={!quoted.length}>
               <ClipboardCopy size={14} /> Copy summary

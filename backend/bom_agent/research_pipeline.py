@@ -24,7 +24,8 @@ from datetime import datetime, timezone
 import anthropic
 
 from core.jobs import is_transient, record_failure
-from core.usage import tracked_create
+from core.llm import MODEL, NO_THINKING, response_text
+from core.usage import tracked_create, usage_fields
 
 
 # ── Lazy client ───────────────────────────────────────────────────────────────
@@ -92,11 +93,12 @@ def _call_claude_with_backoff(run, item, *, messages, system, tools, max_tokens=
             return tracked_create(
                 _client(), path="agent", operation="research_step", user=run.created_by,
                 target=f"bom_run:{run.pk}/item:{item.pk}",
-                model="claude-sonnet-4-6",
+                model=MODEL,
                 max_tokens=max_tokens,
                 system=system,
                 tools=tools,
                 messages=messages,
+                **NO_THINKING,
             )
         except Exception as exc:
             if _is_rate_limit_error(exc) and attempt + 1 < max_retries:
@@ -115,12 +117,10 @@ def _call_claude_with_backoff(run, item, *, messages, system, tools, max_tokens=
 def _compact_response_content(content):
     """
     Return response.content as a list of plain dicts, with web_search_tool_result
-    blocks aggressively trimmed:
-      - encrypted_content dropped (largest token hog)
-      - top 3 results only
-      - title + url truncated
-    Server-side search has already executed; keeping the full payload in
-    message history only inflates future-turn input tokens.
+    blocks trimmed to their top 3 results to keep future-turn input tokens down.
+
+    Each kept result is passed back unchanged: the API rejects a replayed result
+    without its ``encrypted_content`` (400 "encrypted_content: Field required").
     """
     out = []
     for block in content:
@@ -139,16 +139,7 @@ def _compact_response_content(content):
         if b.get("type") == "web_search_tool_result":
             raw = b.get("content") or []
             if isinstance(raw, list):
-                trimmed = []
-                for r in raw[:3]:
-                    if not isinstance(r, dict):
-                        continue
-                    trimmed.append({
-                        "type": r.get("type", "web_search_result"),
-                        "title": (r.get("title") or "")[:80],
-                        "url": (r.get("url") or "")[:120],
-                    })
-                b["content"] = trimmed
+                b["content"] = [r for r in raw[:3] if isinstance(r, dict)]
         out.append(b)
     return out
 
@@ -180,7 +171,8 @@ def _finalize_on_api_error(item, run, exc):
 # web_search is an Anthropic-hosted tool — no external API key needed.
 # Claude calls it; Anthropic's servers execute the search and inject results.
 _TOOLS = [
-    {"type": "web_search_20250305", "name": "web_search"},
+    # max_uses caps searches per request ($0.01 each, the largest cost per part on Haiku).
+    {"type": "web_search_20250305", "name": "web_search", "max_uses": 4},
     {
         "name": "record_material_spec",
         "description": (
@@ -222,6 +214,12 @@ _TOOLS = [
             "properties": {
                 "supplier_name": {"type": "string"},
                 "unit_price": {"type": "number", "description": "Unit price in USD at the requested production volume"},
+                "parts_per_pack": {
+                    "type": "integer",
+                    "description": ("Only when unit_price is for a pack of raw material that makes many parts "
+                                    "(filament spool, resin bottle): how many of this part one pack prints. "
+                                    "Omit for normal parts."),
+                },
                 "moq": {"type": "integer", "description": "Minimum order quantity"},
                 "lead_time_days": {"type": "integer"},
                 "tooling_cost": {
@@ -322,6 +320,16 @@ _TOOLS = [
     },
 ]
 
+# Hard cap on web searches per part ($0.01 each). max_uses above only limits one
+# request; once a part has used this many, web_search is no longer offered and the
+# agent records quotes from what it has already found.
+MAX_SEARCHES_PER_PART = 6
+_TOOLS_NO_SEARCH = [t for t in _TOOLS if t.get("name") != "web_search"]
+
+
+def _tools_for(searches_used: int) -> list[dict]:
+    return _TOOLS if searches_used < MAX_SEARCHES_PER_PART else _TOOLS_NO_SEARCH
+
 
 # ── Tool handlers ─────────────────────────────────────────────────────────────
 
@@ -363,6 +371,12 @@ def _handle_record_supplier_quote(item, run, inputs: dict) -> str:
     notes = inputs.get("notes", "").strip()
     country = inputs.get("country", "")
     landed = inputs.get("landed_cost_usd")
+    try:
+        parts_per_pack = int(inputs.get("parts_per_pack") or 0) or None
+    except (TypeError, ValueError):
+        parts_per_pack = None
+    if parts_per_pack is not None and parts_per_pack < 1:
+        parts_per_pack = None
 
     if not is_avl:
         notes = f"⚠️ Non-AVL supplier. {notes}".strip()
@@ -371,6 +385,7 @@ def _handle_record_supplier_quote(item, run, inputs: dict) -> str:
         line_item=item,
         supplier_name=inputs["supplier_name"],
         unit_price=inputs["unit_price"],
+        parts_per_pack=parts_per_pack,
         moq=inputs["moq"],
         lead_time_days=inputs["lead_time_days"],
         tooling_cost=inputs.get("tooling_cost", 0),
@@ -438,8 +453,8 @@ def _handle_record_risk_flags(item, run, inputs: dict) -> str:
         flags.append("single-source")
     if inputs.get("long_lead_time_risk"):
         flags.append("long-lead-time")
-    if inputs.get("compliance_gap"):
-        flags.append("compliance-gap")
+    # Compliance is hidden from the product for now: the model may still report a
+    # gap, but it isn't shown as a risk. Re-add "compliance-gap" here to bring it back.
     if inputs.get("geographic_concentration"):
         flags.append("geographic-concentration")
     if inputs.get("cost_outlier"):
@@ -500,11 +515,12 @@ key cost drivers, and top risk. Plain prose, no bullet lists, no headers."""
         response = tracked_create(
             _client(), path="agent", operation="research_summary", user=run.created_by,
             target=f"bom_run:{run.pk}/item:{item.pk}",
-            model="claude-haiku-4-5-20251001",
+            model=MODEL,
             max_tokens=200,
             messages=[{"role": "user", "content": prompt}],
+            **NO_THINKING,
         )
-        summary_text = response.content[0].text.strip()
+        summary_text = response_text(response)
         _update_results(run, f"item_{item.id}", {"summary": summary_text})
         _log(run, "summary", f"  Summary generated for {item.part_name}")
     except Exception as exc:
@@ -512,6 +528,18 @@ key cost drivers, and top risk. Plain prose, no bullet lists, no headers."""
 
 
 # ── Per-item research (Sonnet) ────────────────────────────────────────────────
+
+def _yield_line(item) -> str:
+    """The engineer's own yield (parts per bottle / pack) beats a guessed one."""
+    row = item.bom_row if item.bom_row_id else None
+    if not row or not row.parts_per_unit:
+        return ""
+    unit = row.purchase_unit or "purchase unit"
+    return (
+        f"Engineer's yield: one {unit} makes {row.parts_per_unit} of this part. "
+        f"For quotes priced per {unit}, set parts_per_pack = {row.parts_per_unit}.\n"
+    )
+
 
 def _research_item(
     item,
@@ -560,6 +588,13 @@ def _research_item(
         material_ctx = "No material spec documents in Library."
 
     inputs_summary = json.dumps(run.inputs_json, ensure_ascii=False)[:600]
+    sourcing_context = (getattr(run.project, "sourcing_context", "") or "").strip()[:1500]
+    project_ctx = (
+        "## Project sourcing context (from the user — follow it; it overrides the defaults below)\n"
+        f"{sourcing_context}"
+        if sourcing_context else
+        "## Project sourcing context\nNone given."
+    )
 
     _log(run, "info", f"🔎 Researching {item.part_name}…", item_id=item.id, part_name=item.part_name)
 
@@ -570,9 +605,31 @@ Name: {item.part_name}
 Part number: {item.part_number or "unknown"}
 Current material: {item.material_spec or "unknown — you must identify it"}
 Quantity per production run: {item.quantity}
-
+{_yield_line(item)}
 ## BOM run context (user-supplied answers)
 {inputs_summary}
+
+{project_ctx}
+
+## 3D-printed parts
+If the part name says "3D-printed part", the user prints it themselves. Source what
+they must BUY to print it, not a machine shop:
+  - Pick the process and material from the project sourcing context (e.g. FDM with
+    PLA/PETG filament, or SLA/MSLA resin). If it says nothing, assume FDM with PLA
+    and say so in record_material_spec.
+  - The part name gives the material needed per part (grams of filament or mL of resin).
+    Quantity needed = that amount × the quantity above.
+  - Search retail listings (maker stores, Amazon, the printer brand's own store) for
+    that material; respect any store preferences or exclusions in the context.
+  - record_supplier_quote: one quote per store/product, is_cots=true, tooling_cost=0,
+    unit_price = price of one spool/bottle, parts_per_pack = how many of this part
+    one spool/bottle prints, and in notes say the pack size (e.g. "1 kg spool").
+    If the sourcing context states a real yield (e.g. "~100 parts per bottle"), use
+    it for parts_per_pack; otherwise divide the pack by the material per part.
+    Orbit ranks quotes by cost per part (unit_price / parts_per_pack).
+  - A print-service quote is per finished part: unit_price per part, no parts_per_pack.
+  - You may add one print-service quote (e.g. an online 3D-printing service) as an
+    alternative if the user would rather not print it.
 
 ## Library context
 {avl_ctx}
@@ -633,17 +690,19 @@ helps us debug and improve the pipeline.
         BomLineItem.objects.filter(pk=item.pk).update(status="needs_input")
         return
 
+    searches = 0  # web searches used on this part, across both loops
     for _turn in range(15):
         try:
             response = _call_claude_with_backoff(
                 run, item,
                 messages=messages,
                 system=system_prompt,
-                tools=_TOOLS,
+                tools=_tools_for(searches),
             )
         except Exception as exc:
             _finalize_on_api_error(item, run, exc)
             return
+        searches += usage_fields(response)["web_search_requests"]
 
         if response.stop_reason == "end_turn":
             break
@@ -755,11 +814,12 @@ helps us debug and improve the pipeline.
                     run, item,
                     messages=messages,
                     system=system_prompt,
-                    tools=_TOOLS,
+                    tools=_tools_for(searches),
                 )
             except Exception as exc:
                 _log(run, "warn", f"  Retry API error for {item.part_name}: {exc}")
                 break
+            searches += usage_fields(response)["web_search_requests"]
 
             if response.stop_reason == "end_turn":
                 break
@@ -996,6 +1056,15 @@ def run_bom_research(run_id: int, job_token: str | None = None) -> None:
         if excel_key:
             _log(run, "info", "Excel workbook generated and uploaded", source_url=excel_key)
         _log(run, "info", "✅ BOM run completed")
+
+        try:
+            from .run_suggestions import apply_run
+
+            filled = apply_run(run)
+            if filled:
+                _log(run, "info", f"Suggested material, pack and price on {filled} parts-list line(s) for engineering to check")
+        except Exception as exc:  # suggestions are a bonus; never fail a finished run
+            _log(run, "warn", f"Parts-list suggestions skipped — {type(exc).__name__}: {str(exc)[:200]}")
 
     except Exception as exc:
         if is_transient(exc):

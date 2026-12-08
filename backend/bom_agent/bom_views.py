@@ -9,6 +9,8 @@ GET   /api/bom/runs/<id>/excel/       — presigned S3 download URL
 POST  /api/bom/runs/<id>/draft-emails/ — generate team email drafts
 """
 
+import logging
+
 from django.utils import timezone
 from rest_framework import permissions, status
 from rest_framework.views import APIView
@@ -18,13 +20,15 @@ from rest_framework.generics import get_object_or_404
 from core.jobs import record_failure
 from projects.models import Project
 from files_api.models import UploadedFile, ExtractionResult
-from .models import BomResearchRun, BomLineItem, TeamContact, TeamRequest
+from .models import Bom, BomResearchRun, BomLineItem, TeamContact, TeamRequest
 from .serializers import (
     BomResearchRunSerializer,
     TeamContactSerializer,
     TeamRequestSerializer,
     TeamRequestUpdateSerializer,
 )
+
+logger = logging.getLogger(__name__)
 from .team_requests import (
     get_follow_up_total_for_contact,
     render_email_draft,
@@ -71,15 +75,6 @@ _STANDARD_QUESTIONS = [
         "matched_contact": None,
     },
     {
-        "id": "compliance",
-        "type": "multi_select",
-        "text": "Which compliance or certification requirements apply?",
-        "options": ["RoHS", "REACH", "ISO 9001", "AS9100D", "ITAR", "None"],
-        "default": "None",
-        "context_file": None,
-        "matched_contact": None,
-    },
-    {
         "id": "budget",
         "type": "text",
         "text": "What is the target unit cost ceiling (USD)? Leave blank to skip.",
@@ -108,7 +103,9 @@ _MATERIAL_OPTIONS = [
     "316 Stainless Steel",
     "4140 Steel",
     "Titanium Grade 5",
-    "Other (specify in notes)",
+    "PLA (3D print filament)",
+    "PETG (3D print filament)",
+    "SLA resin (3D print)",
 ]
 
 
@@ -138,6 +135,7 @@ def _build_questions(run: BomResearchRun, user) -> list:
             "type": "single_select",
             "text": f'No material spec found for "{file_name}". Which material applies?',
             "options": _MATERIAL_OPTIONS,
+            "allow_other": True,  # the user can type a material that isn't listed
             "default": "6061-T6 Aluminum",
             "context_file": file_name,
             "matched_contact": _find_contact_for_tag(user, "materials"),
@@ -209,6 +207,9 @@ class BomRunListCreateView(APIView):
         return Response(BomResearchRunSerializer(runs, many=True).data)
 
     def post(self, request):
+        bom_id = request.data.get("bom_id")
+        if bom_id:
+            return self._create_from_bom(request, bom_id)
         project_id = request.data.get("project_id")
         if not project_id:
             return Response(
@@ -240,6 +241,15 @@ class BomRunListCreateView(APIView):
                         material_spec=(result or {}).get("appearance", {}).get("materials", [""])[0]
                             if (result or {}).get("appearance", {}).get("materials") else "",
                     )
+            elif (result or {}).get("format") == "stl" and (result or {}).get("mesh"):
+                # A 3D-print mesh: name it from the file (binary STL headers are
+                # exporter text) and carry size + print material into the name,
+                # which is what the research prompt sees.
+                from files_api.stl import summary
+                stem = (f.original_name or "part").rsplit(".", 1)[0]
+                BomLineItem.objects.create(
+                    run=run, file=f, part_name=f"{stem} (3D-printed part: {summary(result)})"[:300],
+                )
             else:
                 # For STEP files use the FILE_DESCRIPTION header value as the
                 # part name when available. But many STEP headers contain the
@@ -267,6 +277,35 @@ class BomRunListCreateView(APIView):
         if not run.line_items.exists():
             BomLineItem.objects.create(run=run, part_name="(no files processed yet)")
 
+        return Response(BomResearchRunSerializer(run).data, status=status.HTTP_201_CREATED)
+
+    def _create_from_bom(self, request, bom_id):
+        """Buyer workspace: source exactly the rows the engineer approved."""
+        bom = get_object_or_404(
+            Bom.objects.select_related("project", "source_file").prefetch_related("rows"),
+            pk=bom_id,
+            project__owner=request.user,
+        )
+        if bom.status != "approved":
+            return Response(
+                {"detail": "Approve the parts list first: engineering sends it to purchasing."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        run = BomResearchRun.objects.create(project=bom.project, bom=bom, created_by=request.user)
+        is_stl = (getattr(bom.source_file, "file_type", "") or "").lower() == "stl"
+        for row in bom.rows.all():
+            name = row.description or row.part_number or f"Line {row.line_no}"
+            if is_stl and "3D-printed" not in name:
+                name = f"{name} (3D-printed part)"
+            BomLineItem.objects.create(
+                run=run,
+                file=bom.source_file,
+                bom_row=row,
+                part_name=name[:300],
+                part_number=row.part_number,
+                material_spec=" — ".join(v for v in (row.material, row.spec) if v)[:300],
+                quantity=row.total_needed,  # qty per product × products built
+            )
         return Response(BomResearchRunSerializer(run).data, status=status.HTTP_201_CREATED)
 
 
@@ -361,6 +400,15 @@ class BomRunExcelView(APIView):
                 {"detail": "Excel report not yet generated."}, status=status.HTTP_404_NOT_FOUND
             )
         from files_api.s3_service import generate_presigned_url, get_s3_object_metadata
+
+        from .excel_export import upload_bom_workbook
+
+        # Rebuild from the current quotes so edits (and export format changes)
+        # show up; it's local work, no model calls. Fall back to the stored copy.
+        try:
+            upload_bom_workbook(run, key=run.excel_s3_key)
+        except Exception:
+            logger.exception("Excel rebuild failed for run %s; serving the stored copy", run.id)
 
         url = generate_presigned_url(run.excel_s3_key, expires=3600)
         metadata = get_s3_object_metadata(run.excel_s3_key)

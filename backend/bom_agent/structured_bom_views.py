@@ -10,10 +10,14 @@ from files_api.models import UploadedFile
 from part_history.history import record_bom_parts
 from .bom_extraction import BOM_FILE_TYPES
 from .models import Bom, BomRow
+from .readiness import REQUIRED_LABELS, bom_missing
 from .serializers import BomRowSerializer, BomSerializer
 from .tasks import enqueue_bom_extraction
 
-EDITABLE_FIELDS = ("part_number", "description", "material", "process", "quantity", "spec", "revision")
+EDITABLE_FIELDS = (
+    "part_number", "description", "material", "process", "quantity",
+    "purchase_unit", "parts_per_unit", "spec", "revision",
+)
 
 
 def _user_bom(request, pk) -> Bom:
@@ -26,7 +30,9 @@ class BomListView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
-        boms = Bom.objects.filter(project__owner=request.user).prefetch_related("rows")
+        boms = Bom.objects.filter(project__owner=request.user).select_related("project").prefetch_related("rows")
+        if request.query_params.get("status"):
+            boms = boms.filter(status=request.query_params["status"])
         if request.query_params.get("project_id"):
             boms = boms.filter(project_id=request.query_params["project_id"])
         if request.query_params.get("file_id"):
@@ -39,6 +45,22 @@ class BomDetailView(APIView):
 
     def get(self, request, pk):
         return Response(BomSerializer(_user_bom(request, pk)).data)
+
+    def patch(self, request, pk):
+        """Parts-list settings; today only how many products it builds."""
+        bom = _user_bom(request, pk)
+        try:
+            build_quantity = int(request.data.get("build_quantity"))
+        except (TypeError, ValueError):
+            build_quantity = 0
+        if build_quantity < 1:
+            return Response(
+                {"detail": "How many you're building must be a whole number, 1 or more."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        bom.build_quantity = build_quantity
+        bom.save(update_fields=["build_quantity"])
+        return Response(BomSerializer(bom).data)
 
 
 class BomRowView(APIView):
@@ -74,6 +96,21 @@ class BomApproveView(APIView):
                 {"detail": f"A BOM that is {bom.get_status_display().lower()} can't be approved."},
                 status=status.HTTP_409_CONFLICT,
             )
+        missing = bom_missing(bom)
+        if missing:
+            rows = {r.pk: r for r in bom.rows.all()}
+            lines = [
+                f"Line {rows[rid].line_no}: " + ", ".join(REQUIRED_LABELS[f].lower() for f in fields)
+                for rid, fields in missing.items()
+            ]
+            return Response(
+                {
+                    "detail": "Fill in the required engineering data before sending this to purchasing.",
+                    "missing": {str(k): v for k, v in missing.items()},
+                    "lines": lines,
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         bom.status = "approved"
         bom.approved_by = request.user
         bom.approved_at = timezone.now()
@@ -91,7 +128,7 @@ class FileBomExtractView(APIView):
         file = get_object_or_404(UploadedFile, pk=file_id, project__owner=request.user)
         if (file.file_type or "").lower() not in BOM_FILE_TYPES:
             return Response(
-                {"detail": "BOMs can be extracted from STEP and PDF files only."},
+                {"detail": "Parts lists can be extracted from STEP, PDF and STL files only."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         enqueue_bom_extraction(file)
@@ -155,7 +192,7 @@ class BomCompareView(APIView):
         from .galvanic import galvanic_flags
 
         galvanic = galvanic_flags(_cited_rows(target), target_occurrences,
-                                  _environment(request), radius)
+                                  _environment(request, target), radius)
         return Response({
             "galvanic": galvanic,
             "base": {"id": base.pk, "reference": base.reference, "source_name": base.source_name},
@@ -209,12 +246,17 @@ def _assembly_occurrences(bom: Bom):
         return None
 
 
-def _environment(request) -> str:
-    return "harsh" if request.query_params.get("environment") == "harsh" else "general"
+def _environment(request, bom) -> str:
+    """The project's setting, unless ?environment=harsh|general overrides it."""
+    asked = request.query_params.get("environment")
+    if asked in ("harsh", "general"):
+        return asked
+    return "harsh" if bom.project.harsh_environment else "general"
 
 
 class BomHandoffView(APIView):
-    """GET: read-only buyer handoff for one BOM (?environment=harsh tightens galvanic checks)."""
+    """GET: read-only buyer handoff for one BOM (the project's harsh-environment setting
+    tightens galvanic checks)."""
 
     permission_classes = [permissions.IsAuthenticated]
 
@@ -222,5 +264,5 @@ class BomHandoffView(APIView):
         from .handoff import build_handoff
 
         bom = _user_bom(request, pk)
-        return Response(build_handoff(bom, request.user, environment=_environment(request),
+        return Response(build_handoff(bom, request.user, environment=_environment(request, bom),
                                       occurrences=_assembly_occurrences(bom)))

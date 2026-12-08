@@ -18,9 +18,18 @@ from .s3_service import download_file_from_s3
 
 # A failed description is non-fatal (the file stays usable), so it is recorded in
 # the admin but doesn't page anyone.
+def _index_for_search(file: UploadedFile, description: str, result: dict) -> None:
+    """Embed name + description + metadata so Ask Orbit can find the file."""
+    payload = f"{file.original_name}\n{description}\n{json.dumps(result, default=str)}"
+    vector = generate_embedding(payload)
+    if vector:
+        FileEmbedding.objects.update_or_create(file_id=file.id, defaults={"embedding_json": vector})
+
+
 @monitored_task("file_description", notify=False)
 def describe_file(file_id: int) -> None:
-    """Generate an AI description on upload only. Status stays 'uploaded'."""
+    """On upload: AI description plus a search index entry. Status stays 'uploaded'
+    (full extraction is on demand and re-indexes with the engineering profile)."""
     file = UploadedFile.objects.filter(id=file_id).first()
     if file is None:
         return  # deleted while queued
@@ -32,6 +41,8 @@ def describe_file(file_id: int) -> None:
     description = generate_file_description(file.original_name, file.file_type, result)
     if description:
         UploadedFile.objects.filter(id=file_id).update(description=description)
+    if not FileEmbedding.objects.filter(file_id=file_id).exists():  # never downgrade a full extraction
+        _index_for_search(file, description or "", result)
 
 
 def _mark_extraction_failed(args, exc) -> None:
@@ -70,12 +81,7 @@ def extract_file(file_id: int) -> None:
     UploadedFile.objects.filter(id=file_id).update(
         status="processed", description=description
     )
-    embedding_payload = f"{file.original_name}\n{description}\n{json.dumps(result)}"
-    embedding_vector = generate_embedding(embedding_payload)
-    if embedding_vector:
-        FileEmbedding.objects.update_or_create(
-            file_id=file_id, defaults={"embedding_json": embedding_vector}
-        )
+    _index_for_search(file, description, result)
 
 
 def recover_orphaned_jobs() -> None:

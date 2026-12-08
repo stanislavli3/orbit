@@ -170,7 +170,7 @@ class QuickEstimateView(APIView):
             return Response({"detail": "Send a file and a project_id."}, status=status.HTTP_400_BAD_REQUEST)
         ext = upload.name.rsplit(".", 1)[-1].lower() if "." in upload.name else ""
         if ext not in BOM_FILE_TYPES:
-            return Response({"detail": "Upload a STEP or PDF file."}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"detail": "Upload a STEP, PDF or STL file."}, status=status.HTTP_400_BAD_REQUEST)
         if upload.size > MAX_UPLOAD_BYTES:
             return Response({"detail": "File is too large."}, status=status.HTTP_400_BAD_REQUEST)
         project = get_object_or_404(Project, pk=request.data["project_id"], owner=request.user)

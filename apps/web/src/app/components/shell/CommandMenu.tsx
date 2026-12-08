@@ -6,7 +6,10 @@ import { Dialog, DialogContent, DialogTitle, DialogDescription } from '../ui/dia
 import {
   ArrowRight,
   Calculator,
+  ClipboardList,
+  FileText,
   FolderOpen,
+  Inbox,
   Home,
   Layers,
   Library,
@@ -18,13 +21,17 @@ import {
   Users,
 } from 'lucide-react';
 import { useApiClient } from '../../../api/client';
-import type { Project, BomResearchRun } from '../../../api/types';
+import type { Bom, Project, BomResearchRun } from '../../../api/types';
 import { useLens } from '../../lib/lens';
+import { bomHref } from '../../lib/pipeline';
 
 const PAGES = [
   { label: 'Home', path: '/', icon: Home, keywords: 'dashboard overview cost desk' },
   { label: 'Projects', path: '/vault', icon: FolderOpen, keywords: 'drawings files cad step' },
-  { label: 'Parts & BOMs', path: '/bom', icon: Layers, keywords: 'bill of materials runs agent' },
+  { label: 'Parts lists', path: '/boms', icon: ClipboardList, keywords: 'bom bill of materials engineering review approve' },
+  { label: 'Purchasing inbox', path: '/purchasing', icon: Inbox, keywords: 'buyer approved source sourcing' },
+  { label: 'RFQs', path: '/rfqs', icon: FileText, keywords: 'request for quote supplier replies' },
+  { label: 'Supplier research', path: '/bom', icon: Layers, keywords: 'bom runs agent suppliers prices excel' },
   { label: 'Should-cost', path: '/estimate', icon: Calculator, keywords: 'estimate price target quote check' },
   { label: 'Ask Orbit', path: '/assistant', icon: MessageSquare, keywords: 'assistant chat ai' },
   { label: 'Library', path: '/library', icon: Library, keywords: 'knowledge base documents specs' },
@@ -98,6 +105,16 @@ export function CommandMenu({ open, onOpenChange }: { open: boolean; onOpenChang
     enabled: open,
   });
 
+  const { data: boms } = useQuery<Bom[]>({
+    queryKey: ['structured-boms', 'all'],
+    queryFn: async () => {
+      const res = await apiFetch('/api/bom/structured/');
+      if (!res.ok) throw new Error(`${res.status}`);
+      return res.json();
+    },
+    enabled: open,
+  });
+
   const go = (path: string) => {
     onOpenChange(false);
     setQuery('');
@@ -119,7 +136,7 @@ export function CommandMenu({ open, onOpenChange }: { open: boolean; onOpenChang
             <CommandPrimitive.Input
               value={query}
               onValueChange={setQuery}
-              placeholder="Search projects, BOM runs, pages…"
+              placeholder="Search projects, parts lists, pages…"
               className="flex-1 bg-transparent outline-none text-[14px] text-ink placeholder:text-ink-4"
             />
             <kbd className="text-[10px] font-mono text-ink-4 border border-line rounded px-1.5 py-0.5">ESC</kbd>
@@ -158,16 +175,31 @@ export function CommandMenu({ open, onOpenChange }: { open: boolean; onOpenChang
               </CommandPrimitive.Group>
             )}
 
+            {boms && boms.length > 0 && (
+              <CommandPrimitive.Group heading="Parts lists" className={group}>
+                {boms.slice(0, 6).map((b) => (
+                  <Item
+                    key={b.id}
+                    value={`parts list bom ${b.reference} ${b.source_name} ${projectName(b.project)}`}
+                    icon={ClipboardList}
+                    label={`${b.reference} · ${b.source_name}`}
+                    hint={projectName(b.project)}
+                    onSelect={() => go(bomHref(b.id, lens))}
+                  />
+                ))}
+              </CommandPrimitive.Group>
+            )}
+
             {runs && runs.length > 0 && (
-              <CommandPrimitive.Group heading="BOM runs" className={group}>
+              <CommandPrimitive.Group heading="Supplier research" className={group}>
                 {runs.slice(0, 6).map((r) => (
                   <Item
                     key={r.id}
                     value={`bom run ${r.id} ${projectName(r.project)}`}
                     icon={Layers}
-                    label={`Run ${r.id} · ${projectName(r.project)}`}
+                    label={`Research run ${r.id} · ${projectName(r.project)}`}
                     hint={r.status.replace(/_/g, ' ')}
-                    onSelect={() => go(`/boms/${r.id}`)}
+                    onSelect={() => go(`/bom/${r.id}`)}
                   />
                 ))}
               </CommandPrimitive.Group>

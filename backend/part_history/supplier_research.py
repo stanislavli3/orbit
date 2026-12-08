@@ -20,7 +20,7 @@ from .models import Supplier, SupplierResearch
 
 NO_KEY_NOTE = ("Web research needs ANTHROPIC_API_KEY. Showing non-approved suppliers already in "
                "part history instead.")
-MODEL = "claude-sonnet-4-6"
+from core.llm import MODEL, response_text
 
 
 def _history_candidates(owner, row) -> list[dict]:
@@ -102,12 +102,11 @@ def _web_candidates(row) -> list[dict]:
     response = tracked_create(
         research_pipeline._client(), path="agent", operation="supplier_web_research", target=f"bom_row:{row.pk}",
         model=MODEL,
-        max_tokens=2048,
+        max_tokens=4096,
         tools=[{"type": "web_search_20250305", "name": "web_search", "max_uses": 3}],
         messages=[{"role": "user", "content": _prompt(row)}],
     )
-    text = "".join(getattr(b, "text", "") for b in response.content if getattr(b, "type", "") == "text")
-    return _parse(text)
+    return _parse(response_text(response))
 
 
 def research_suppliers(owner, row) -> dict:

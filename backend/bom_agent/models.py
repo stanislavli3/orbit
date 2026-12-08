@@ -85,6 +85,11 @@ class BomResearchRun(models.Model):
     library_documents = models.ManyToManyField(
         LibraryDocument, blank=True, related_name="bom_runs"
     )
+    # The approved parts list this run sources (buyer workspace). Null for
+    # project-wide runs started from the project page.
+    bom = models.ForeignKey(
+        "Bom", null=True, blank=True, on_delete=models.SET_NULL, related_name="research_runs"
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     completed_at = models.DateTimeField(null=True, blank=True)
 
@@ -118,6 +123,10 @@ class BomLineItem(models.Model):
     material_spec = models.CharField(max_length=300, blank=True)
     quantity = models.IntegerField(default=1)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="pending")
+    # The engineer-validated row this line was seeded from, if any.
+    bom_row = models.ForeignKey(
+        "BomRow", null=True, blank=True, on_delete=models.SET_NULL, related_name="line_items"
+    )
 
     class Meta:
         ordering = ["part_name"]
@@ -132,6 +141,9 @@ class SupplierQuote(models.Model):
     )
     supplier_name = models.CharField(max_length=200)
     unit_price = models.DecimalField(max_digits=10, decimal_places=2)
+    # Set when unit_price is for a pack that makes many parts (a filament spool,
+    # a resin bottle); cost per part = unit_price / parts_per_pack.
+    parts_per_pack = models.PositiveIntegerField(null=True, blank=True)
     moq = models.IntegerField()
     lead_time_days = models.IntegerField()
     tooling_cost = models.DecimalField(max_digits=10, decimal_places=2, default=0)
@@ -293,6 +305,8 @@ class Bom(models.Model):
         User, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )
     approved_at = models.DateTimeField(null=True, blank=True)
+    # How many finished products this list builds. Row quantities are per product.
+    build_quantity = models.PositiveIntegerField(default=1)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -313,7 +327,11 @@ class BomRow(models.Model):
     description = models.CharField(max_length=500, blank=True)
     material = models.CharField(max_length=200, blank=True)
     process = models.CharField(max_length=100, blank=True)
-    quantity = models.PositiveIntegerField(default=1)
+    quantity = models.PositiveIntegerField(default=1)  # per finished product
+    # What you buy and how many of this part one of it makes, e.g. "bottle of resin"
+    # makes 40 minis, "pack of 100" screws. Blank / null: bought one each.
+    purchase_unit = models.CharField(max_length=60, blank=True)
+    parts_per_unit = models.PositiveIntegerField(null=True, blank=True)
     spec = models.CharField(max_length=200, blank=True)
     revision = models.CharField(max_length=20, blank=True)
     # 0-1; below bom_extraction.REVIEW_THRESHOLD the row is flagged for review.
@@ -332,6 +350,17 @@ class BomRow(models.Model):
     class Meta:
         ordering = ["line_no"]
         indexes = [models.Index(fields=["bom", "part_number"])]
+
+    @property
+    def total_needed(self) -> int:
+        """Parts needed for the whole build: qty per product × products built."""
+        return (self.quantity or 1) * (self.bom.build_quantity or 1)
+
+    @property
+    def units_to_buy(self) -> int:
+        """Packs / bottles to buy, rounded up; equals total_needed when bought one each."""
+        per = self.parts_per_unit or 1
+        return -(-self.total_needed // per)
 
     def __str__(self):
         return f"{self.part_number or '(no part number)'} × {self.quantity}"

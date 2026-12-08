@@ -190,6 +190,7 @@ def _claude_questions(row, suggestions) -> list[str]:
         return []
     try:
         from bom_agent.team_requests import _client
+        from core.llm import MODEL, NO_THINKING, response_text
         from core.usage import tracked_create
 
         prompt = (
@@ -200,9 +201,9 @@ def _claude_questions(row, suggestions) -> list[str]:
         )
         response = tracked_create(
             _client(), path="enrichment", operation="cost_reduction_questions", target=f"bom_row:{row.pk}",
-            model="claude-haiku-4-5-20251001", max_tokens=300, messages=[{"role": "user", "content": prompt}]
+            model=MODEL, max_tokens=300, messages=[{"role": "user", "content": prompt}], **NO_THINKING
         )
-        questions = json.loads(response.content[0].text.strip())
+        questions = json.loads(response_text(response))
         return [str(q) for q in questions][:3] if isinstance(questions, list) else []
     except Exception:
         return []

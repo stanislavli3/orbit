@@ -77,6 +77,15 @@ def test_ask_with_bom_context_calls_claude(auth_client, data, monkeypatch):
     assert data.bom.reference in system and "[1]" in system
 
 
+def test_ask_cites_the_project_sourcing_context(auth_client, data):
+    Project.objects.filter(pk=data.bom.project_id).update(sourcing_context="FDM, PETG, Prusa store only")
+    body = auth_client.post("/api/assistant/ask/", {"question": "Where do I buy material?", "bom_id": data.bom.id},
+                            format="json").json()
+    ctx = [s for s in body["sources"] if s["title"] == "Sourcing context for Rover"]
+    assert ctx and ctx[0]["snippet"] == "FDM, PETG, Prusa store only"
+    assert ctx[0]["link"] == f"/project/{data.bom.project_id}"
+
+
 def test_ask_claude_error_falls_back(auth_client, data, monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
     with mock.patch("assistant.ask.anthropic.Anthropic", side_effect=RuntimeError("down")):

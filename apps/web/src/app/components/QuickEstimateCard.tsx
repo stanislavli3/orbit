@@ -442,7 +442,7 @@ function RowDetails({ r }: { r: QuickEstimateRow }) {
   );
 }
 
-/** Thin slice: drop a STEP/PDF → BOM → estimate per line → approved-supplier shortlist. */
+/** Thin slice: drop a STEP/PDF/STL → BOM → estimate per line → approved-supplier shortlist. */
 export function QuickEstimateCard() {
   const apiFetch = useApiClient();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -506,7 +506,7 @@ export function QuickEstimateCard() {
   return (
     <Panel
       eyebrow="Quick estimate"
-      title="Estimate a STEP or PDF"
+      title="Estimate a STEP, PDF or STL"
       actions={
         <>
           <select value={projectId} onChange={(e) => setProjectId(e.target.value)} className={`${INPUT} max-w-[220px]`}>
@@ -518,7 +518,7 @@ export function QuickEstimateCard() {
           <input
             ref={inputRef}
             type="file"
-            accept=".step,.stp,.pdf"
+            accept=".step,.stp,.pdf,.stl"
             className="hidden"
             onChange={(e) => {
               const file = e.target.files?.[0];
@@ -536,7 +536,7 @@ export function QuickEstimateCard() {
       {!report && !busy && !error && (
         <Empty
           icon={<Upload className="w-4 h-4" strokeWidth={1.75} />}
-          title="Drop a STEP or PDF: get its BOM, a cost per line and approved suppliers."
+          title="Drop a STEP, PDF or STL: get its BOM, a cost per line and approved suppliers."
           body={projectId ? 'Each line gets a low / likely / high range and the past parts it came from.' : 'Choose a project, then upload a file.'}
         />
       )}
@@ -568,7 +568,7 @@ export function QuickEstimateCard() {
             {report.elapsed_ms !== undefined && (
               <span className="num text-[12px] text-ink-4">{(report.elapsed_ms / 1000).toFixed(1)} s</span>
             )}
-            <Link to={`/handoff/${report.bom.id}`} className={LINK_BTN}>Buyer handoff view</Link>
+            <Link to={`/handoff/${report.bom.id}`} className={LINK_BTN}>Buyer workspace</Link>
             <Btn
               size="sm"
               onClick={() => downloadStages(report.bom.id)}

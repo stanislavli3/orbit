@@ -91,7 +91,7 @@ export function BomComparePage() {
   );
 
   return (
-    <div className="flex-1 flex flex-col h-full bg-canvas">
+    <div className="flex-1 min-w-0 flex flex-col h-full bg-canvas">
       <PageHeader
         eyebrow="Parts list"
         title="Compare versions"
@@ -141,7 +141,7 @@ export function BomComparePage() {
 
             {cmp.galvanic && <GalvanicFlags report={cmp.galvanic} />}
             <p className="text-[12px]">
-              <Link to={`/handoff/${cmp.target.id}`} className="text-brand hover:underline underline-offset-2">Buyer handoff view of the newer version →</Link>
+              <Link to={`/handoff/${cmp.target.id}`} className="text-brand hover:underline underline-offset-2">Buyer workspace for the newer version →</Link>
             </p>
 
             <Panel title="Changed" actions={<Count n={cmp.changed.length} />}>

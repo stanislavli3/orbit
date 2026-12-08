@@ -81,7 +81,7 @@ export function BomAgentPage() {
     <div className="flex-1 overflow-auto bg-canvas">
       <PageHeader
         eyebrow="Sourcing"
-        title="Parts & BOMs"
+        title="Supplier research"
         subtitle="Every BOM research run across your projects, with status and cost."
       />
       <div className="max-w-[1400px] mx-auto px-8 py-6">

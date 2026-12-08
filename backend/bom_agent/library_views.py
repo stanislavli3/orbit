@@ -15,6 +15,7 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.generics import get_object_or_404
 
+from accounts.models import library_owner_ids
 from files_api.s3_service import get_s3_client, generate_presigned_url
 from files_api.models import UploadedFile
 from .models import LibraryDocument
@@ -39,7 +40,8 @@ class LibraryDocumentListCreateView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
-        qs = LibraryDocument.objects.filter(workspace_owner=request.user)
+        # Members see their organization's Library too; edit/delete stay owner-only below.
+        qs = LibraryDocument.objects.filter(workspace_owner_id__in=library_owner_ids(request.user))
         doc_type = request.query_params.get("doc_type", "").strip()
         if doc_type:
             qs = qs.filter(doc_type=doc_type)

@@ -10,12 +10,14 @@ import {
   AlertTriangle,
   Clock3,
   CircleAlert,
+  ExternalLink,
 } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useApiClient } from '../../api/client';
 import type { BomExcelDownloadResponse, BomLineItem, BomResearchRun } from '../../api/types';
 import { Btn, Empty, Pill, type Tone } from './shell/kit';
+import { bestQuote as pickBestQuote, costPerPart, extendedCost as quoteExtendedCost, isPackQuote } from './quoteCost';
 
 type SortKey =
   | 'index'
@@ -65,6 +67,8 @@ function formatCurrency(value: number | null): string {
     style: 'currency',
     currency: 'USD',
     minimumFractionDigits: 2,
+    // Cost per printed part can be a fraction of a cent: $0.014, not $0.01.
+    maximumFractionDigits: value > 0 && value < 1 ? 3 : 2,
   }).format(value);
 }
 
@@ -87,12 +91,24 @@ function formatDateTime(iso: string | null): string {
 }
 
 function getBestQuote(item: BomLineItem) {
-  if (!item.quotes.length) return null;
-  return [...item.quotes].sort((left, right) => {
-    const leftCost = Number(left.landed_cost_usd ?? left.unit_price);
-    const rightCost = Number(right.landed_cost_usd ?? right.unit_price);
-    return leftCost - rightCost || Number(left.unit_price) - Number(right.unit_price) || left.lead_time_days - right.lead_time_days;
-  })[0];
+  return pickBestQuote(item.quotes);
+}
+
+/** Supplier name linked to the page the agent found it on (where to buy or contact). */
+function SupplierLink({ name, url }: { name: string; url?: string | null }) {
+  if (!url || !/^https?:\/\//i.test(url)) return <span>{name}</span>;
+  return (
+    <a
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      title={url}
+      className="inline-flex items-center gap-1 text-ink underline decoration-line underline-offset-2 hover:decoration-ink"
+    >
+      {name}
+      <ExternalLink className="w-3 h-3 shrink-0 text-ink-3" aria-hidden />
+    </a>
+  );
 }
 
 function getDisplayStatus(item: BomLineItem, bestQuote: BomLineItem['quotes'][number] | null) {
@@ -178,8 +194,8 @@ function ResultsTable({ run }: { run: BomResearchRun }) {
     return run.line_items.map((item, index) => {
       const bestQuote = getBestQuote(item);
       const results = (run.results_json[`item_${item.id}`] ?? {}) as BomItemResult;
-      const unitCost = bestQuote ? Number(bestQuote.unit_price) : null;
-      const extendedCost = unitCost != null ? unitCost * item.quantity : null;
+      const unitCost = bestQuote ? costPerPart(bestQuote, Number(bestQuote.unit_price)) : null;
+      const extendedCost = bestQuote ? quoteExtendedCost(bestQuote, item.quantity, Number(bestQuote.unit_price)) : null;
       const status = getDisplayStatus(item, bestQuote);
       return {
         item,
@@ -284,7 +300,7 @@ function ResultsTable({ run }: { run: BomResearchRun }) {
               <th className="px-3"><SortButton label="Part" sortKey="part_name" activeSort={sort} onClick={toggleSort} /></th>
               <th className="px-3"><SortButton label="Material" sortKey="material" activeSort={sort} onClick={toggleSort} /></th>
               <th className="px-3 text-right w-16"><SortButton label="Qty" sortKey="quantity" activeSort={sort} onClick={toggleSort} align="right" /></th>
-              <th className="px-3 text-right w-32"><SortButton label="Best unit cost" sortKey="unit_cost" activeSort={sort} onClick={toggleSort} align="right" /></th>
+              <th className="px-3 text-right w-32"><SortButton label="Best cost / part" sortKey="unit_cost" activeSort={sort} onClick={toggleSort} align="right" /></th>
               <th className="px-3 text-right w-32"><SortButton label="Extended cost" sortKey="extended_cost" activeSort={sort} onClick={toggleSort} align="right" /></th>
               <th className="px-3"><SortButton label="Supplier" sortKey="supplier" activeSort={sort} onClick={toggleSort} /></th>
               <th className="px-3 text-right w-24"><SortButton label="Lead time" sortKey="lead_time" activeSort={sort} onClick={toggleSort} align="right" /></th>
@@ -322,9 +338,18 @@ function ResultsTable({ run }: { run: BomResearchRun }) {
                     </td>
                     <td className="px-3 py-2.5 text-ink-2">{row.material}</td>
                     <td className="px-3 py-2.5 text-right num text-ink">{row.item.quantity}</td>
-                    <td className="px-3 py-2.5 text-right num text-ink-2">{formatCurrency(row.unitCost)}</td>
+                    <td className="px-3 py-2.5 text-right num text-ink-2">
+                      {formatCurrency(row.unitCost)}
+                      {row.bestQuote && isPackQuote(row.bestQuote) && (
+                        <p className="text-[11px] text-ink-4 mt-0.5 whitespace-nowrap">
+                          {formatCurrency(Number(row.bestQuote.unit_price))} pack ÷ {row.bestQuote.parts_per_pack!.toLocaleString()}
+                        </p>
+                      )}
+                    </td>
                     <td className="px-3 py-2.5 text-right num font-medium text-ink">{formatCurrency(row.extendedCost)}</td>
-                    <td className="px-3 py-2.5 text-ink-2">{row.supplier}</td>
+                    <td className="px-3 py-2.5 text-ink-2">
+                      <SupplierLink name={row.supplier} url={row.bestQuote?.source_url} />
+                    </td>
                     <td className="px-3 py-2.5 text-right num text-ink-2">{row.leadTime != null ? `${row.leadTime}d` : '—'}</td>
                     <td className="px-3 py-2.5">
                       <Pill tone={STATUS_TONE[row.sortStatus] ?? 'neutral'} dot>{row.displayStatus}</Pill>
@@ -353,23 +378,36 @@ function ResultsTable({ run }: { run: BomResearchRun }) {
                               <thead className="bg-canvas border-b border-line">
                                 <tr className="h-8 text-left">
                                   <th className="eyebrow font-medium px-3">Supplier</th>
-                                  <th className="eyebrow font-medium px-3 text-right w-28">Unit price</th>
-                                  <th className="eyebrow font-medium px-3 text-right w-20">MOQ</th>
+                                  <th className="eyebrow font-medium px-3 text-right w-28">Price</th>
+                                  <th className="eyebrow font-medium px-3 text-right w-24">Per part</th>
+                                  <th className="eyebrow font-medium px-3 text-right w-24">Min quantity</th>
                                   <th className="eyebrow font-medium px-3 text-right w-24">Lead time</th>
                                   <th className="eyebrow font-medium px-3 text-right w-28">Tooling cost</th>
                                   <th className="eyebrow font-medium px-3">Notes</th>
                                 </tr>
                               </thead>
                               <tbody>
-                                {row.item.quotes.map((quote) => (
+                                {[...row.item.quotes]
+                                  .sort((a, b) => costPerPart(a, Number(a.unit_price)) - costPerPart(b, Number(b.unit_price)))
+                                  .map((quote) => (
                                   <tr key={quote.id} className="border-t border-line first:border-t-0 align-top">
                                     <td className="px-3 py-2 text-ink">
                                       <div className="flex items-center gap-2 flex-wrap">
-                                        <span>{quote.supplier_name}</span>
+                                        <SupplierLink name={quote.supplier_name} url={quote.source_url} />
                                         {!quote.is_avl && <Pill tone="warn" dot>Non-AVL</Pill>}
                                       </div>
                                     </td>
-                                    <td className="px-3 py-2 text-right num text-ink">{formatCurrency(Number(quote.unit_price))}</td>
+                                    <td className="px-3 py-2 text-right num text-ink">
+                                      {formatCurrency(Number(quote.unit_price))}
+                                      {isPackQuote(quote) && (
+                                        <p className="text-[11px] text-ink-4 whitespace-nowrap">
+                                          pack of {quote.parts_per_pack!.toLocaleString()} parts
+                                        </p>
+                                      )}
+                                    </td>
+                                    <td className="px-3 py-2 text-right num font-medium text-ink">
+                                      {formatCurrency(costPerPart(quote, Number(quote.unit_price)))}
+                                    </td>
                                     <td className="px-3 py-2 text-right num text-ink-2">{quote.moq}</td>
                                     <td className="px-3 py-2 text-right num text-ink-2">{quote.lead_time_days}d</td>
                                     <td className="px-3 py-2 text-right num text-ink-2">{formatCurrency(Number(quote.tooling_cost))}</td>
@@ -378,7 +416,7 @@ function ResultsTable({ run }: { run: BomResearchRun }) {
                                 ))}
                                 {row.item.quotes.length === 0 && (
                                   <tr>
-                                    <td colSpan={6} className="px-3 py-6 text-center text-[12.5px] text-ink-3">
+                                    <td colSpan={7} className="px-3 py-6 text-center text-[12.5px] text-ink-3">
                                       No supplier quotes captured for this part.
                                     </td>
                                   </tr>

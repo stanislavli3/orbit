@@ -1,10 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 
 /**
- * The workspace "lens": the same parts and costs, ordered for the team
- * looking at them. Engineering leads with material, process and DFM flags;
- * Purchasing leads with target cost, quote spread and suppliers.
- * Purely presentational — both lenses see the same data.
+ * The workspace "lens": which team you're working as. It picks the sidebar
+ * toolset (Engineering: parts lists to complete and approve; Purchasing:
+ * inbox, supplier research, RFQs), where a parts list opens, and column order.
+ * Both lenses read the same data; nothing is hidden by permission.
  */
 export type Lens = 'engineering' | 'purchasing';
 

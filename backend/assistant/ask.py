@@ -17,7 +17,7 @@ from bom_agent.models import Bom, BomRow
 from part_history.models import Part
 from .search import unified_search
 
-MODEL = "claude-sonnet-4-6"
+from core.llm import MODEL, response_text
 
 
 def _row_text(r: BomRow) -> str:
@@ -50,6 +50,12 @@ def build_context(user, question: str, bom_id=None, row_id=None) -> tuple[str, l
         for r in bom.rows.all()[:40]:
             sources.append({"title": f"{bom.reference} line {r.line_no}", "snippet": _row_text(r),
                             "citation": f"{bom.reference} line {r.line_no}", "link": f"/boms/{bom.id}"})
+
+    project = row.bom.project if row_id else bom.project if bom_id else None
+    if project and project.sourcing_context.strip():
+        sources.append({"title": f"Sourcing context for {project.name}",
+                        "snippet": project.sourcing_context.strip()[:800],
+                        "citation": f"{project.name} sourcing context", "link": f"/project/{project.id}"})
 
     seen = {s["citation"] for s in sources}
     hits = [h for g in unified_search(user, question, limit=3)["groups"].values() for h in g]
@@ -86,10 +92,10 @@ def ask(user, question: str, bom_id=None, row_id=None) -> dict:
         try:
             msg = tracked_create(
                 anthropic.Anthropic(api_key=api_key), path="query", operation="ask_orbit", user=user,
-                target=focus, model=MODEL, max_tokens=800, system=system,
+                target=focus, model=MODEL, max_tokens=2000, system=system,
                 messages=[{"role": "user", "content": question}],
             )
-            return {"answer": msg.content[0].text.strip(), "mode": "ai", "focus": focus, "sources": sources}
+            return {"answer": response_text(msg), "mode": "ai", "focus": focus, "sources": sources}
         except Exception:
             pass
     return {"answer": retrieval_only_answer(focus, sources), "mode": "retrieval_only",

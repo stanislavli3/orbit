@@ -1,9 +1,10 @@
 import { ArrowUp, ArrowUpRight, Boxes, CircleDollarSign, FileText, Loader2, Truck, Scale } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
+import { useQuery } from '@tanstack/react-query';
 import { PageHeader, Pill } from './shell/kit';
 import { useApiClient } from '../../api/client';
-import type { AssistantResponse, AssistantSourceFile, SessionMessagesResponse } from '../../api/types';
+import type { AssistantResponse, AssistantSourceFile, Project, SessionMessagesResponse } from '../../api/types';
 
 const suggestedPrompts = [
   {
@@ -65,7 +66,19 @@ export function AssistantPage({ initialSessionId }: AssistantPageProps) {
   const [isSending, setIsSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(initialSessionId ?? null);
+  // null = all projects. Sent with every message; the session remembers it.
+  const [projectId, setProjectId] = useState<number | null>(null);
   const [isLoadingMessages, setIsLoadingMessages] = useState(!!initialSessionId);
+
+  const { data: projects = [] } = useQuery<Project[]>({
+    queryKey: ['projects'],
+    queryFn: async () => {
+      const res = await apiFetch('/api/projects/');
+      if (!res.ok) throw new Error(`${res.status}`);
+      return res.json();
+    },
+  });
+  const selectedProject = projects.find((p) => p.id === projectId);
   // Enter the loading state during render when a new session is requested.
   const [loadingFor, setLoadingFor] = useState(initialSessionId);
   if (initialSessionId !== loadingFor) {
@@ -78,6 +91,7 @@ export function AssistantPage({ initialSessionId }: AssistantPageProps) {
     apiFetch(`/api/assistant/sessions/${initialSessionId}/messages/`)
       .then((r) => r.json())
       .then((data: SessionMessagesResponse) => {
+        setProjectId(data.project_id ?? null);
         setMessages(
           data.messages.map((msg) => ({
             id: newId(msg.role === 'user' ? 'u' : 'a'),
@@ -136,6 +150,7 @@ export function AssistantPage({ initialSessionId }: AssistantPageProps) {
         method: 'POST',
         body: JSON.stringify({
           message: text,
+          project_id: projectId,
           ...(sessionId ? { session_id: sessionId } : {}),
         }),
       });
@@ -165,9 +180,29 @@ export function AssistantPage({ initialSessionId }: AssistantPageProps) {
       eyebrow="Assistant"
       title="Ask Orbit"
       subtitle="Ask about parts, costs and suppliers. Answers come from your files, BOMs and past quotes, with sources."
-      actions={sessionId ? <Pill tone="neutral">Session {sessionId.slice(0, 8)}</Pill> : undefined}
+      actions={
+        <>
+          <label className="flex items-center gap-2 text-[12px] text-ink-3">
+            Project
+            <select
+              aria-label="Project to ask about"
+              value={projectId ?? ''}
+              onChange={(e) => setProjectId(e.target.value ? Number(e.target.value) : null)}
+              disabled={isSending || isLoadingMessages}
+              className="h-8 max-w-56 bg-surface border border-line rounded-md px-2.5 text-[13px] text-ink hover:border-line-strong focus:outline-none focus:border-brand focus:ring-2 focus:ring-brand/15 disabled:opacity-50"
+            >
+              <option value="">All projects</option>
+              {projects.map((p) => (
+                <option key={p.id} value={p.id}>{p.name}</option>
+              ))}
+            </select>
+          </label>
+          {sessionId && <Pill tone="neutral">Session {sessionId.slice(0, 8)}</Pill>}
+        </>
+      }
     />
   );
+  const scopeLabel = selectedProject ? selectedProject.name : 'all projects';
 
   if (isLoadingMessages) {
     return (
@@ -182,7 +217,7 @@ export function AssistantPage({ initialSessionId }: AssistantPageProps) {
   }
 
   return (
-    <div className="flex-1 flex flex-col h-full overflow-hidden bg-canvas">
+    <div className="flex-1 min-w-0 flex flex-col h-full overflow-hidden bg-canvas">
       {header}
 
       <div className="flex-1 overflow-auto">
@@ -205,7 +240,9 @@ export function AssistantPage({ initialSessionId }: AssistantPageProps) {
               ))}
             </div>
             <p className="mt-3 text-[12px] text-ink-4">
-              Answers draw on files in your Vault, BOM runs, cost imports and supplier quotes in this workspace.
+              {selectedProject
+                ? `Answers draw on the files in ${selectedProject.name} and its sourcing context.`
+                : 'Answers draw on files in your Vault, BOM runs, cost imports and supplier quotes in this workspace.'}
             </p>
           </div>
         ) : (
@@ -283,7 +320,7 @@ export function AssistantPage({ initialSessionId }: AssistantPageProps) {
                   handleSend();
                 }
               }}
-              placeholder="Ask about a part, a cost, a supplier or a BOM…"
+              placeholder={`Ask about ${scopeLabel}: a part, a cost, a supplier or a BOM…`}
               rows={1}
               className="block w-full px-3 pt-2.5 pb-1 bg-transparent text-[13px] text-ink placeholder:text-ink-4 focus:outline-none resize-none"
               style={{ minHeight: '40px', maxHeight: '140px' }}

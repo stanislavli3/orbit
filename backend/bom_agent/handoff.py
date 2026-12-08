@@ -73,6 +73,7 @@ def _claude_explanations(lines: list[dict]) -> dict:
         return {}
     try:
         from bom_agent.team_requests import _client
+        from core.llm import MODEL, NO_THINKING, response_text
         from core.usage import tracked_create
 
         payload = [{"row_id": l["row_id"], "part_number": l["part_number"], "description": l["description"],
@@ -84,9 +85,9 @@ def _claude_explanations(lines: list[dict]) -> dict:
         )
         response = tracked_create(
             _client(), path="enrichment", operation="handoff_explanations",
-            model="claude-haiku-4-5-20251001", max_tokens=1500, messages=[{"role": "user", "content": prompt}]
+            model=MODEL, max_tokens=1500, messages=[{"role": "user", "content": prompt}], **NO_THINKING
         )
-        data = json.loads(response.content[0].text.strip())
+        data = json.loads(response_text(response))
         return {int(k): str(v) for k, v in data.items()} if isinstance(data, dict) else {}
     except Exception:
         return {}
@@ -116,6 +117,10 @@ def build_handoff(bom, owner, *, environment: str = "general", occurrences=None)
             "material": row["material"],
             "process": row["process"],
             "quantity": row["quantity"],
+            "total_needed": row.get("total_needed", row["quantity"]),
+            "purchase_unit": row.get("purchase_unit", ""),
+            "parts_per_unit": row.get("parts_per_unit"),
+            "units_to_buy": row.get("units_to_buy", row["quantity"]),
             "spec": row["spec"],
             "revision": row["revision"],
             "explanation": explain_row(row),

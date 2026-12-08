@@ -60,6 +60,18 @@ function QuestionCard({
         </div>
       )}
 
+      {/* Write-in answer, e.g. a material that isn't listed */}
+      {question.type === 'single_select' && question.allow_other && (
+        <input
+          type="text"
+          value={typeof answer === 'string' && !question.options?.includes(answer) ? answer : ''}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder="Or type your own, e.g. Tough resin, Nylon 12, Brass C360"
+          aria-label="Type your own answer"
+          className="w-full px-3 py-2 border border-line rounded-lg text-sm focus:outline-none focus:border-ink transition-colors"
+        />
+      )}
+
       {/* Multi-select chips */}
       {question.type === 'multi_select' && question.options && (
         <div className="flex flex-wrap gap-2">

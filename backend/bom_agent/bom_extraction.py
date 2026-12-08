@@ -15,7 +15,7 @@ import io
 import re
 from collections import Counter, defaultdict
 
-BOM_FILE_TYPES = {"step", "stp", "pdf"}
+BOM_FILE_TYPES = {"step", "stp", "pdf", "stl"}
 
 # Rows below this confidence are shown as needing review.
 REVIEW_THRESHOLD = 0.8
@@ -51,6 +51,8 @@ def infer_process(description: str, material: str, is_assembly: bool = False) ->
     if is_assembly:
         return "assembly"
     text = f"{description} {material}".upper()
+    if re.search(r"\b(3D[\s-]*PRINT\w*|FDM|SLA|MSLA|PLA|PETG|RESIN PRINT\w*)\b", text):
+        return "3D printed"
     if re.search(
         r"\b(SCREW|BOLT|NUT|WASHER|RIVET|DOWEL|BEARING|SPRING|O-?RING|SHCS|ISO\s*4762|DIN\s*912)\b"
         r"|\bM\d+(?:\.\d+)?\s*X\s*\d",
@@ -356,10 +358,37 @@ def extract_bom_from_pdf(data: bytes) -> list[dict]:
     return _parse_table(lines) or _parse_title_block("\n".join(lines))
 
 
-def extract_bom_rows(data: bytes, file_type: str) -> list[dict]:
+# ── STL ──────────────────────────────────────────────────────────────────────
+
+def extract_bom_from_stl(data: bytes, file_name: str = "") -> list[dict]:
+    """An STL is one printed part: size and print material go in the description.
+
+    STL has no part number or material, so those are left for the reviewer; the
+    print material (PLA, PETG, resin...) comes from the project's sourcing context.
+    """
+    from files_api.stl import StlParseError, parse_stl, summary
+
+    try:
+        result = parse_stl(data)
+    except StlParseError:
+        return []
+    stem = file_name.rsplit(".", 1)[0] if file_name else ""
+    row = _row(stem, f"3D-printed part: {summary(result)}", "", 1,
+               {"part_number": "file name", "description": "STL mesh geometry",
+                "quantity": "assumed: an STL has no quantity"})
+    row["flags"] = [f for f in row["flags"] if f != "No material found"]
+    row["flags"].append("Quantity assumed (1): set how many you need")
+    row["flags"].append("Print material not set: choose it in the project's sourcing context")
+    row["flags"].extend(result["warnings"])
+    return [row]
+
+
+def extract_bom_rows(data: bytes, file_type: str, file_name: str = "") -> list[dict]:
     file_type = (file_type or "").lower()
     if file_type in ("step", "stp"):
         return extract_bom_from_step(data)
     if file_type == "pdf":
         return extract_bom_from_pdf(data)
+    if file_type == "stl":
+        return extract_bom_from_stl(data, file_name)
     raise ValueError(f"BOM extraction does not support .{file_type} files")

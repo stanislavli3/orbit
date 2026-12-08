@@ -30,9 +30,28 @@ class SupplierQuoteView(APIView):
         return Response(serializer.data)
 
 
+def researched_supplier(row: BomRow):
+    """The supplier Orbit's research ranked best for this row, if it was researched.
+
+    A buyer-picked quote (is_selected) wins over the ranking.
+    """
+    from .excel_export import best_quote
+    from .run_suggestions import research_items
+
+    item = next((i for i in research_items(row) if i.quotes.all()), None)
+    if item is None:
+        return None
+    return next((q for q in item.quotes.all() if q.is_selected), None) or best_quote(item)
+
+
 def draft_from_row(row: BomRow, user) -> RfqDraft:
-    """Copy what the BOM row actually states; leave the rest blank to be confirmed."""
+    """Copy what the BOM row actually states; leave the rest blank to be confirmed.
+
+    If supplier research already ran for this row, address it to the best supplier.
+    The researched price stays out of the RFQ text so it isn't shown to suppliers.
+    """
     context = " — ".join(v for v in (row.description, row.spec) if v)
+    quote = researched_supplier(row)
     return RfqDraft.objects.create(
         bom_row=row,
         created_by=user,
@@ -40,7 +59,8 @@ def draft_from_row(row: BomRow, user) -> RfqDraft:
         part_context=context,
         material=row.material,
         process=row.process,
-        quantity=row.quantity or None,
+        quantity=row.total_needed or None,  # qty per product × products built
+        supplier_name=quote.supplier_name[:200] if quote else "",
     )
 
 
@@ -48,7 +68,14 @@ class BomRowRfqView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request, pk, row_id):
-        row = get_object_or_404(BomRow, pk=row_id, bom_id=pk, bom__project__owner=request.user)
+        row = get_object_or_404(
+            BomRow.objects.select_related("bom"), pk=row_id, bom_id=pk, bom__project__owner=request.user
+        )
+        if row.bom.status != "approved":
+            return Response(
+                {"detail": "Approve the parts list first: engineering sends it to purchasing."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         rfq = draft_from_row(row, request.user)
         return Response(RfqDraftSerializer(rfq).data, status=status.HTTP_201_CREATED)
 
@@ -139,6 +166,23 @@ class RfqReviewView(APIView):
         rfq = _user_rfq(request, pk)
         try:
             rfq_loop.review_rfq(rfq, request.data.get("action", ""), request.data)
+        except ValueError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(RfqDraftSerializer(rfq).data)
+
+
+class RfqMarkView(APIView):
+    """POST {action: requested|quoted|declined|draft, unit_price?, lead_time_days?, moq?, notes?}
+
+    The buyer sends the drafted email from their own mail; this records what happened.
+    """
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request, pk):
+        rfq = _user_rfq(request, pk)
+        try:
+            rfq_loop.mark_rfq(rfq, request.data.get("action", ""), request.data)
         except ValueError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(RfqDraftSerializer(rfq).data)
