@@ -45,6 +45,7 @@ class SupplierQuoteSerializer(serializers.ModelSerializer):
             "id",
             "supplier_name",
             "unit_price",
+            "parts_per_pack",
             "moq",
             "lead_time_days",
             "tooling_cost",
@@ -74,8 +75,10 @@ class BomLineItemSerializer(serializers.ModelSerializer):
             "material_spec",
             "quantity",
             "status",
+            "bom_row",
             "quotes",
         ]
+        read_only_fields = ["bom_row"]
 
     def get_file_name(self, obj):
         return obj.file.original_name if obj.file else None
@@ -89,6 +92,7 @@ class BomResearchRunSerializer(serializers.ModelSerializer):
         fields = [
             "id",
             "project",
+            "bom",
             "status",
             "inputs_json",
             "research_log",
@@ -101,6 +105,7 @@ class BomResearchRunSerializer(serializers.ModelSerializer):
         read_only_fields = [
             "id",
             "project",
+            "bom",
             "status",
             "research_log",
             "results_json",
@@ -254,35 +259,58 @@ class TeamRequestUpdateSerializer(serializers.ModelSerializer):
 
 class BomRowSerializer(serializers.ModelSerializer):
     needs_review = serializers.SerializerMethodField()
+    missing = serializers.SerializerMethodField()
+    total_needed = serializers.IntegerField(read_only=True)
+    units_to_buy = serializers.IntegerField(read_only=True)
 
     class Meta:
         model = BomRow
         fields = [
             "id", "line_no", "part_number", "description", "material", "process",
-            "quantity", "spec", "revision", "confidence", "flags", "sources", "edited", "needs_review",
-            "entered_price", "entered_price_note",
+            "quantity", "purchase_unit", "parts_per_unit", "total_needed", "units_to_buy",
+            "spec", "revision", "confidence", "flags", "sources", "edited", "needs_review",
+            "missing", "sourcing_status", "entered_price", "entered_price_note",
         ]
         read_only_fields = ["id", "line_no", "confidence", "flags", "sources", "edited", "needs_review",
-                            "entered_price", "entered_price_note"]
+                            "missing", "sourcing_status", "entered_price", "entered_price_note"]
+        extra_kwargs = {"parts_per_unit": {"min_value": 1}}
 
     def get_needs_review(self, row) -> bool:
         return not row.edited and row.confidence < REVIEW_THRESHOLD
+
+    def get_missing(self, row) -> list[str]:
+        from .readiness import missing_fields
+        return missing_fields(row)
 
 
 class BomSerializer(serializers.ModelSerializer):
     reference = serializers.CharField(read_only=True)
     rows = BomRowSerializer(many=True, read_only=True)
     review_count = serializers.SerializerMethodField()
+    missing_count = serializers.SerializerMethodField()
+    latest_run_id = serializers.SerializerMethodField()
+    project_name = serializers.CharField(source="project.name", read_only=True)
 
     class Meta:
         model = Bom
         fields = [
-            "id", "reference", "project", "source_file", "source_name", "status",
-            "error", "approved_at", "created_at", "review_count", "rows",
+            "id", "reference", "project", "project_name", "source_file", "source_name", "status",
+            "error", "build_quantity", "approved_at", "created_at", "review_count", "missing_count", "latest_run_id", "rows",
         ]
 
     def get_review_count(self, bom) -> int:
         return sum(1 for r in bom.rows.all() if not r.edited and r.confidence < REVIEW_THRESHOLD)
+
+    def get_missing_count(self, bom) -> int:
+        from .readiness import bom_missing
+        return len(bom_missing(bom))
+
+    def get_latest_run_id(self, bom) -> int | None:
+        """Newest run on this list, including one engineering ran on the whole project."""
+        from .run_suggestions import runs_for_bom
+
+        run = runs_for_bom(bom).first()
+        return run.pk if run else None
 
 
 class RfqDraftSerializer(serializers.ModelSerializer):
@@ -291,6 +319,10 @@ class RfqDraftSerializer(serializers.ModelSerializer):
     bom_id = serializers.IntegerField(source="bom_row.bom_id", read_only=True)
     row_sourcing_status = serializers.CharField(source="bom_row.sourcing_status", read_only=True)
     demo_mode = serializers.SerializerMethodField()
+    research = serializers.SerializerMethodField()
+    # The drafted email; the buyer copies it or opens it in their own mail app.
+    email_subject = serializers.SerializerMethodField()
+    email_body = serializers.SerializerMethodField()
 
     LOOP_FIELDS = [
         "gmail_message_id", "gmail_thread_id", "sent_at", "send_error", "last_checked_at",
@@ -306,11 +338,12 @@ class RfqDraftSerializer(serializers.ModelSerializer):
             "supplier_name", "supplier_email", "row_sourcing_status", "demo_mode",
             "gmail_message_id", "gmail_thread_id", "sent_at", "send_error", "last_checked_at",
             "replied_at", "reply_text", "parsed_reply", "needs_attention", "attention_reason",
-            "excluded_suppliers", "next_suppliers", "quote",
+            "excluded_suppliers", "next_suppliers", "quote", "research", "email_subject", "email_body",
             "assumptions", "created_at", "updated_at",
         ]
         read_only_fields = [
-            "id", "bom_row", "bom_id", "bom_reference", "status", "row_sourcing_status", "demo_mode",
+            "id", "bom_row", "bom_id", "bom_reference", "status", "row_sourcing_status", "demo_mode", "research",
+            "email_subject", "email_body",
             "gmail_message_id", "gmail_thread_id", "sent_at", "send_error", "last_checked_at",
             "replied_at", "reply_text", "parsed_reply", "needs_attention", "attention_reason",
             "excluded_suppliers", "next_suppliers", "quote",
@@ -321,3 +354,31 @@ class RfqDraftSerializer(serializers.ModelSerializer):
         from .rfq_loop import demo_mode
 
         return demo_mode()
+
+    def get_email_subject(self, obj) -> str:
+        from .rfq_loop import render_rfq_email
+
+        return render_rfq_email(obj)[0]
+
+    def get_email_body(self, obj) -> str:
+        from .rfq_loop import render_rfq_email
+
+        return render_rfq_email(obj)[1]
+
+    def get_research(self, obj) -> dict | None:
+        """What Orbit's supplier research found for this row (buyer-only context)."""
+        from .excel_export import pack_size, per_part
+        from .rfq_views import researched_supplier
+
+        quote = researched_supplier(obj.bom_row)
+        if quote is None:
+            return None
+        return {
+            "supplier_name": quote.supplier_name,
+            "unit_price": str(quote.unit_price),
+            "parts_per_pack": pack_size(quote),
+            "per_part": f"{per_part(quote):.4f}",
+            "moq": quote.moq,
+            "lead_time_days": quote.lead_time_days,
+            "source_url": quote.source_url,
+        }

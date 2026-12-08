@@ -8,7 +8,7 @@ from django.conf import settings
 from django.core.files.uploadedfile import SimpleUploadedFile
 
 from bom_agent.bom_extraction import extract_bom_rows, find_material, infer_process
-from bom_agent.models import Bom
+from bom_agent.models import Bom, BomRow
 from bom_agent.tasks import build_bom, extract_bom
 from files_api.models import UploadedFile
 from projects.models import Project
@@ -242,9 +242,38 @@ def test_delete_row(auth_client, bom):
     assert bom.rows.count() == 3
 
 
+def _complete(bom):
+    """Fill the engineering data the sample STEP leaves blank."""
+    bom.rows.filter(material="").update(material="6061-T6")
+    bom.rows.filter(process="").update(process="machined")
+
+
+def test_approve_blocks_missing_engineering_data(auth_client, bom):
+    response = auth_client.post(f"/api/bom/structured/{bom.pk}/approve/")
+    assert response.status_code == 400
+    body = response.json()
+    spacer = bom.rows.get(part_number="Part1")
+    cover = bom.rows.get(part_number="ORB-1043")
+    assert body["missing"] == {str(cover.pk): ["material"], str(spacer.pk): ["material", "process"]}
+    assert any(line.startswith("Line ") and "add material" in line for line in body["lines"])
+    bom.refresh_from_db()
+    assert bom.status == "needs_review"
+
+
+def test_row_reports_missing_fields_and_purchased_needs_no_material(auth_client, bom):
+    rows = {r["part_number"]: r for r in auth_client.get(f"/api/bom/structured/{bom.pk}/").json()["rows"]}
+    assert rows["SHCS-M6X16"]["missing"] == []
+    assert rows["Part1"]["missing"] == ["material", "process"]
+    BomRow.objects.filter(part_number="SHCS-M6X16").update(material="")
+    rows = {r["part_number"]: r for r in auth_client.get(f"/api/bom/structured/{bom.pk}/").json()["rows"]}
+    assert rows["SHCS-M6X16"]["missing"] == []  # bought-in: no material needed
+
+
 def test_approve(auth_client, bom):
+    _complete(bom)
     data = auth_client.post(f"/api/bom/structured/{bom.pk}/approve/").json()
     assert data["status"] == "approved"
+    assert data["missing_count"] == 0
     bom.refresh_from_db()
     assert bom.approved_by.username == "testuser"
 

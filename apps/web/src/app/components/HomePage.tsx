@@ -6,38 +6,8 @@ import { ArrowRight, Calculator, FileUp, FolderOpen, Inbox } from 'lucide-react'
 import { useApiClient } from '../../api/client';
 import type { Bom, HandoffSummary, Project, RfqDraft } from '../../api/types';
 import { useLens, LENS_LABEL, type Lens } from '../lib/lens';
+import { OWNER_LABEL, STAGES, bomHref, stageOf, type Owner } from '../lib/pipeline';
 import { Btn, Empty, PageHeader, Panel, Pill, Stat, ago, type Tone } from './shell/kit';
-
-/* ── Pipeline model ────────────────────────────────────────────────────────
- * Every BOM sits in exactly one stage between "drawing dropped in" and
- * "quote accepted". Each stage has an owner, so both teams can see whose
- * court a part is in — the point of a shared workspace.                    */
-
-type StageKey = 'extracting' | 'eng_review' | 'ready' | 'rfq_out' | 'quotes_in' | 'awarded' | 'failed';
-type Owner = 'orbit' | 'engineering' | 'purchasing';
-
-const STAGES: { key: Exclude<StageKey, 'failed'>; label: string; owner: Owner; tone: Tone }[] = [
-  { key: 'extracting', label: 'Reading drawing', owner: 'orbit', tone: 'neutral' },
-  { key: 'eng_review', label: 'Engineering check', owner: 'engineering', tone: 'warn' },
-  { key: 'ready', label: 'Ready to source', owner: 'purchasing', tone: 'brand' },
-  { key: 'rfq_out', label: 'Quotes requested', owner: 'purchasing', tone: 'buy' },
-  { key: 'quotes_in', label: 'Quotes in', owner: 'purchasing', tone: 'warn' },
-  { key: 'awarded', label: 'Quote accepted', owner: 'purchasing', tone: 'positive' },
-];
-
-const OWNER_LABEL: Record<Owner, string> = { orbit: 'Orbit', engineering: 'Engineering', purchasing: 'Purchasing' };
-
-function stageOf(bom: Bom, rfqs: RfqDraft[]): StageKey {
-  if (bom.status === 'failed') return 'failed';
-  if (bom.status === 'extracting') return 'extracting';
-  if (bom.status === 'needs_review') return 'eng_review';
-  const mine = rfqs.filter((r) => r.bom_id === bom.id);
-  if (mine.length === 0) return 'ready';
-  const pricedRows = new Set(mine.filter((r) => r.quote != null).map((r) => r.bom_row));
-  if (bom.rows.length > 0 && pricedRows.size >= bom.rows.length) return 'awarded';
-  if (mine.some((r) => r.status === 'quoted' || r.status === 'needs_review' || r.quote != null)) return 'quotes_in';
-  return 'rfq_out';
-}
 
 type QueueItem = {
   key: string;
@@ -64,12 +34,12 @@ function buildQueue(boms: Bom[], rfqs: RfqDraft[], projectName: (id: number) => 
         href: `/boms/${b.id}`,
         tone: 'warn',
       });
-    } else if (stage === 'ready') {
+    } else if (stage === 'ready' || stage === 'suppliers') {
       items.push({
         key: `src-${b.id}`,
         owner: 'purchasing',
         title: `Source ${b.rows.length} approved part${b.rows.length === 1 ? '' : 's'} from ${b.reference || b.source_name}`,
-        detail: `${projectName(b.project)} · target costs and supplier shortlist ready`,
+        detail: `${projectName(b.project)} · engineering approved it; find suppliers and request quotes`,
         when: b.approved_at ?? b.created_at,
         href: `/handoff/${b.id}`,
         tone: 'brand',
@@ -96,7 +66,7 @@ function buildQueue(boms: Bom[], rfqs: RfqDraft[], projectName: (id: number) => 
           ? `$${r.parsed_reply.unit_price} / unit${r.parsed_reply.lead_time_days ? ` · ${r.parsed_reply.lead_time_days}d lead` : ''}`
           : 'Reply parsed, needs a decision',
         when: r.replied_at,
-        href: `/boms/${r.bom_id}`,
+        href: `/handoff/${r.bom_id}`,
         tone: 'positive',
       });
     } else if (r.status === 'send_failed' || r.needs_attention) {
@@ -106,7 +76,7 @@ function buildQueue(boms: Bom[], rfqs: RfqDraft[], projectName: (id: number) => 
         title: `${r.supplier_name}: ${r.status === 'send_failed' ? 'request did not send' : 'needs follow-up'}`,
         detail: r.send_error || r.attention_reason || r.part_number,
         when: r.last_checked_at ?? r.sent_at,
-        href: `/boms/${r.bom_id}`,
+        href: `/handoff/${r.bom_id}`,
         tone: 'negative',
       });
     }
@@ -192,7 +162,7 @@ export function HomePage() {
   };
 
   return (
-    <div className="flex-1 h-full overflow-y-auto">
+    <div className="flex-1 min-w-0 h-full overflow-y-auto">
       <PageHeader
         eyebrow={
           <span className="flex items-center gap-2">
@@ -248,12 +218,12 @@ export function HomePage() {
             eyebrow="Pipeline"
             title="Drawing to accepted quote"
             actions={
-              <Btn size="sm" variant="ghost" onClick={() => navigate('/bom')}>
-                All parts lists <ArrowRight size={12} />
+              <Btn size="sm" variant="ghost" onClick={() => navigate(lens === 'purchasing' ? '/purchasing' : '/boms')}>
+                {lens === 'purchasing' ? 'Purchasing inbox' : 'All parts lists'} <ArrowRight size={12} />
               </Btn>
             }
           >
-            <div className="grid grid-cols-6 border-b border-line">
+            <div className="grid grid-cols-7 border-b border-line">
               {stageCounts.map((s, i) => (
                 <div key={s.key} className={`px-3.5 py-3 ${i > 0 ? 'border-l border-line' : ''}`}>
                   <OwnerTag owner={s.owner} />
@@ -306,7 +276,7 @@ export function HomePage() {
                     return (
                       <tr
                         key={bom.id}
-                        onClick={() => navigate(`/boms/${bom.id}`)}
+                        onClick={() => navigate(bomHref(bom.id, lens))}
                         className="border-t border-line hover:bg-canvas cursor-pointer"
                       >
                         <td className="px-4 h-10">

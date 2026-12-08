@@ -114,12 +114,24 @@ class BomWorkbookTests(TestCase):
             )
 
             summary = workbook["BOM Summary"]
-            self.assertEqual(summary["G2"].value, "=E2*F2")
-            self.assertEqual(summary["G3"].value, "=SUM(G2:G2)")
+            self.assertEqual(summary["F2"].value, "Apex Machining")
+            self.assertEqual(summary["G2"].value, 8.5)
+            self.assertEqual(summary["H2"].value, 1)
+            self.assertEqual(summary["I2"].value, "=G2/H2")
+            self.assertEqual(summary["J2"].value, "=ROUNDUP(E2/H2,0)*G2")
+            self.assertEqual(summary["J3"].value, "=SUM(J2:J2)")
+            self.assertEqual(summary["M2"].hyperlink.target, "https://example.com/apex")
             self.assertEqual(summary.freeze_panes, "A2")
 
             comparison = workbook["Supplier Comparison"]
-            self.assertEqual(len(comparison.conditional_formatting), 2)
+            self.assertTrue(comparison["A2"].value.startswith("Valve Body (VB-001) · Qty 12"))
+            self.assertEqual(comparison["A3"].value, "Apex Machining")  # cheapest per part first
+            self.assertEqual(comparison["B3"].value, "AVL")
+            self.assertEqual(comparison["E3"].value, "=C3/D3")
+            self.assertEqual(comparison["E3"].fill.fgColor.rgb, "FFC6EFCE")
+            self.assertEqual(comparison["A4"].value, "Global Fabrication")
+            self.assertEqual(comparison["B4"].value, "Non-AVL")
+            self.assertEqual(comparison["J4"].hyperlink.target, "https://example.com/global")
             self.assertEqual(comparison.freeze_panes, "A2")
 
             inputs = workbook["Assumptions & Inputs"]
@@ -132,6 +144,36 @@ class BomWorkbookTests(TestCase):
 
             risk = workbook["Risk Matrix"]
             self.assertEqual(risk["C2"].value, "Flagged")
+        finally:
+            workbook.close()
+
+    def test_workbook_ranks_print_material_by_cost_per_part(self):
+        # A $50 resin bottle that prints 100 parts beats $8.50 machined parts.
+        SupplierQuote.objects.create(
+            line_item=self.item,
+            supplier_name="Elegoo resin 1 L",
+            unit_price="50.00",
+            parts_per_pack=100,
+            moq=1,
+            lead_time_days=5,
+            source_url="https://example.com/resin",
+        )
+        workbook = load_workbook(io.BytesIO(render_bom_workbook(self.run)))
+        try:
+            summary = workbook["BOM Summary"]
+            self.assertEqual(summary["F2"].value, "Elegoo resin 1 L")
+            self.assertEqual((summary["G2"].value, summary["H2"].value), (50, 100))
+            # 12 parts need one whole bottle.
+            self.assertEqual(summary["J2"].value, "=ROUNDUP(E2/H2,0)*G2")
+
+            comparison = workbook["Supplier Comparison"]
+            self.assertEqual(comparison["A3"].value, "Elegoo resin 1 L")
+            self.assertEqual(comparison["D3"].value, 100)
+
+            log_details = [row[3].value for row in workbook["Research Log"].iter_rows(min_row=2)]
+            self.assertIn(
+                "Elegoo resin 1 L: $50.00 pack of 100 parts ($0.500/part), MOQ 1, 5d lead", log_details
+            )
         finally:
             workbook.close()
 
@@ -192,10 +234,13 @@ class BomRunExcelViewTests(TestCase):
                 "last_modified": timezone.now(),
                 "content_type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             },
-        ) as metadata_mock:
+        ) as metadata_mock, patch("bom_agent.excel_export.upload_bytes_to_s3") as upload_mock:
             response = self.client.get(f"/api/bom/runs/{self.run.id}/excel/")
 
         self.assertEqual(response.status_code, 200)
+        # Rebuilt from the current quotes, written over the stored copy.
+        upload_mock.assert_called_once()
+        self.assertEqual(upload_mock.call_args.args[1], "bom-reports/1/run-1/report.xlsx")
         payload = response.json()
         self.assertEqual(payload["url"], "https://example.com/download.xlsx?sig=1")
         self.assertEqual(payload["file_size"], 4096)
@@ -206,6 +251,20 @@ class BomRunExcelViewTests(TestCase):
             expires=3600,
         )
         metadata_mock.assert_called_once_with("bom-reports/1/run-1/report.xlsx")
+
+    def test_bom_run_excel_view_serves_stored_copy_if_rebuild_fails(self):
+        self.run.excel_s3_key = "bom-reports/1/run-1/report.xlsx"
+        self.run.save(update_fields=["excel_s3_key"])
+
+        with patch(
+            "files_api.s3_service.generate_presigned_url", return_value="https://example.com/x.xlsx"
+        ) as presign_mock, patch(
+            "files_api.s3_service.get_s3_object_metadata", return_value={}
+        ), patch("bom_agent.excel_export.upload_bytes_to_s3", side_effect=RuntimeError("S3 down")):
+            response = self.client.get(f"/api/bom/runs/{self.run.id}/excel/")
+
+        self.assertEqual(response.status_code, 200)
+        presign_mock.assert_called_once_with("bom-reports/1/run-1/report.xlsx", expires=3600)
 
 
 class BomRunListViewTests(TestCase):
@@ -351,8 +410,8 @@ class TeamRequestApiTests(TestCase):
         response = self.client.post(f"/api/bom/runs/{self.run.id}/draft-emails/")
         self.assertEqual(response.status_code, 201)
         payload = response.json()
-        self.assertEqual(payload["created_count"], 5)
-        self.assertEqual(TeamRequest.objects.filter(run=self.run).count(), 5)
+        self.assertEqual(payload["created_count"], 4)
+        self.assertEqual(TeamRequest.objects.filter(run=self.run).count(), 4)
         first_request = TeamRequest.objects.filter(run=self.run).order_by("created_at").first()
         self.assertIn(self.project.name, first_request.email_subject)
         self.assertTrue(first_request.email_body)

@@ -144,7 +144,7 @@ export function VaultPage() {
   const totalFiles = projects?.reduce((sum, p) => sum + p.file_count, 0) ?? 0;
 
   return (
-    <div className="flex-1 flex flex-col h-full overflow-hidden bg-canvas">
+    <div className="flex-1 min-w-0 flex flex-col h-full overflow-hidden bg-canvas">
       <PageHeader
         title="Projects"
         subtitle="Drawings, CAD files and the parts Orbit reads from them, grouped by program."

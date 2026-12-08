@@ -76,7 +76,7 @@ export function BomRunPage() {
             title="Back to BOM runs"
           >
             <ArrowLeft className="w-3 h-3" strokeWidth={2} />
-            Parts &amp; BOMs
+            Supplier research
           </button>
         }
         title={<span className="num">BOM run #{runId}</span>}

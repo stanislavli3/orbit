@@ -29,6 +29,8 @@ PATHS = ("extraction", "query", "agent", "enrichment")
 
 # model prefix -> (input, output, 5-min cache write, cache read), USD per MTok
 PRICES = {
+    # Haiku 5.5: rate for prompts up to 100K tokens (5x above that; Orbit's prompts are far smaller).
+    "claude-haiku-5-5": (Decimal("0.10"), Decimal("0.50"), Decimal("0.125"), Decimal("0.01")),
     "claude-sonnet-4-6": (Decimal("3"), Decimal("15"), Decimal("3.75"), Decimal("0.30")),
     "claude-haiku-4-5": (Decimal("1"), Decimal("5"), Decimal("1.25"), Decimal("0.10")),
 }

@@ -55,6 +55,34 @@ def test_extract_marks_processing_and_enqueues(
     delay.assert_called_once_with(uploaded_file.id)
 
 
+def test_description_on_upload_makes_the_file_searchable(uploaded_file, user):
+    """Ask Orbit only sees files with an embedding; an upload must get one
+    without waiting for a manual Extract."""
+    from assistant.rag import find_relevant_files
+    from files_api.models import FileEmbedding
+
+    with patch("files_api.tasks.download_file_from_s3", return_value=b"x"), \
+            patch("files_api.tasks.extract_metadata", return_value={"format": "step"}), \
+            patch("files_api.tasks.generate_file_description", return_value="Steel gearbox housing"):
+        describe_file(uploaded_file.id)
+
+    uploaded_file.refresh_from_db()
+    assert uploaded_file.status == "uploaded"
+    assert FileEmbedding.objects.filter(file=uploaded_file).exists()
+    assert find_relevant_files("gearbox housing", user, None) == [uploaded_file]
+
+
+def test_description_does_not_replace_a_full_extraction_index(uploaded_file):
+    from files_api.models import FileEmbedding
+
+    FileEmbedding.objects.create(file=uploaded_file, embedding_json=[1.0])
+    with patch("files_api.tasks.download_file_from_s3", return_value=b"x"), \
+            patch("files_api.tasks.extract_metadata", return_value={"format": "step"}), \
+            patch("files_api.tasks.generate_file_description", return_value="desc"):
+        describe_file(uploaded_file.id)
+    assert FileEmbedding.objects.get(file=uploaded_file).embedding_json == [1.0]
+
+
 def test_extract_failure_is_visible(uploaded_file):
     with patch("files_api.tasks.download_file_from_s3", side_effect=RuntimeError("s3 down")):
         with pytest.raises(RuntimeError):

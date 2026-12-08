@@ -88,9 +88,11 @@ def find_library_docs(
     Return LibraryDocument queryset for the workspace, optionally filtered by doc_type (#59).
     Falls back to embedding-ranked results if a query is given.
     """
+    from accounts.models import library_owner_ids
     from bom_agent.models import LibraryDocument  # local import to avoid circular
 
-    qs = LibraryDocument.objects.filter(workspace_owner=user)
+    # The user's own docs plus their organization's (shared supplier lists, specs).
+    qs = LibraryDocument.objects.filter(workspace_owner_id__in=library_owner_ids(user))
     if doc_types:
         qs = qs.filter(doc_type__in=doc_types)
 

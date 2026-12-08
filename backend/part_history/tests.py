@@ -89,6 +89,8 @@ def test_approving_a_bom_adds_its_parts_without_overwriting(auth_client, project
         project=project, uploaded_by=user, original_name="a.step", file_type="step", s3_key="k", file_size=1
     )
     bom = build_bom(file, SAMPLE_STEP)
+    bom.rows.filter(material="").update(material="6061-T6")
+    bom.rows.filter(process="").update(process="machined")
 
     assert auth_client.post(f"/api/bom/structured/{bom.pk}/approve/").status_code == 200
     assert set(Part.objects.values_list("part_number", flat=True)) == {"ORB-1042", "ORB-1043", "SHCS-M6X16", "Part1"}

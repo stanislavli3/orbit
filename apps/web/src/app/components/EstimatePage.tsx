@@ -4,7 +4,7 @@ import { PageHeader } from './shell/kit';
 
 export function EstimatePage() {
   return (
-    <div className="flex-1 flex flex-col h-full bg-canvas">
+    <div className="flex-1 min-w-0 flex flex-col h-full bg-canvas">
       <PageHeader
         eyebrow="Should-cost"
         title="Estimates"

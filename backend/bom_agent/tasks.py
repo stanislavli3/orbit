@@ -9,6 +9,7 @@ anything the database still shows as in flight.
 
 import csv
 import io
+import logging
 import os
 import uuid
 
@@ -166,7 +167,7 @@ def ingest_library_document(doc_id: int) -> None:
 # ── Structured BOM extraction (SCRUM-22) ────────────────────────────────────
 
 def enqueue_bom_extraction(file) -> None:
-    """Queue BOM extraction for a STEP or PDF upload; other types are skipped."""
+    """Queue BOM extraction for a STEP, PDF or STL upload; other types are skipped."""
     if (file.file_type or "").lower() in BOM_FILE_TYPES:
         transaction.on_commit(lambda: extract_bom.delay(file.pk))
 
@@ -176,7 +177,7 @@ def build_bom(file, data: bytes | None = None) -> Bom:
     bom = Bom.objects.create(project=file.project, source_file=file, source_name=file.original_name)
     if data is None:
         data = download_file_from_s3(file.s3_key)
-    rows = extract_bom_rows(data, file.file_type)
+    rows = extract_bom_rows(data, file.file_type, file.original_name)
     BomRow.objects.bulk_create(BomRow(bom=bom, line_no=n, **row) for n, row in enumerate(rows, start=1))
     bom.status = "needs_review" if rows else "failed"
     bom.error = "" if rows else "No parts found in this file."
@@ -186,6 +187,12 @@ def build_bom(file, data: bytes | None = None) -> Bom:
 
         record(bom, "cad_finished", at=file.created_at)
         record(bom, "bom_shared", at=bom.created_at)
+        from .run_suggestions import apply_latest_run
+
+        try:
+            apply_latest_run(bom)  # a run on this file already: pre-fill what it found
+        except Exception:  # suggestions are a bonus; the parts list itself is saved
+            logging.getLogger(__name__).exception("Parts-list suggestions failed for BOM %s", bom.pk)
     return bom
 
 

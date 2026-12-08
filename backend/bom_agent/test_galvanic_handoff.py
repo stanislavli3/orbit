@@ -102,6 +102,16 @@ def test_handoff_endpoint(auth_client, bom, monkeypatch):
     assert float(body["total"]["low"]) > 0
 
 
+def test_handoff_follows_the_projects_harsh_environment_setting(auth_client, bom, monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    url = f"/api/bom/structured/{bom.pk}/handoff/"
+    assert auth_client.get(url).json()["galvanic"]["threshold_v"] == 0.25
+    r = auth_client.patch(f"/api/projects/{bom.project_id}/", {"harsh_environment": True}, format="json")
+    assert r.status_code == 200 and r.json()["harsh_environment"] is True
+    assert auth_client.get(url).json()["galvanic"]["threshold_v"] == 0.15
+    assert auth_client.get(url + "?environment=general").json()["galvanic"]["threshold_v"] == 0.25
+
+
 def test_handoff_uses_claude_when_available(auth_client, bom, monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
     rows = list(bom.rows.order_by("line_no"))

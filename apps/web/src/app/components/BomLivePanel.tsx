@@ -165,7 +165,7 @@ function LineItemCard({ item, resultsJson }: { item: BomLineItem; resultsJson: R
                       <span className="num text-[12.5px] font-semibold text-ink">${Number(q.unit_price).toFixed(2)}</span>
                     </div>
                     <div className="num flex items-center gap-1.5 mt-0.5 text-[11.5px] text-ink-3">
-                      <span>MOQ {q.moq}</span>
+                      <span>Min quantity {q.moq}</span>
                       <span className="text-ink-4">·</span>
                       <span>{q.lead_time_days}d lead</span>
                       {Number(q.tooling_cost) > 0 && (

@@ -720,7 +720,7 @@ export function SettingsPage() {
   const email = user?.primaryEmailAddress?.emailAddress ?? '';
 
   return (
-    <div className="flex-1 flex flex-col h-full bg-canvas">
+    <div className="flex-1 min-w-0 flex flex-col h-full bg-canvas">
       <PageHeader eyebrow="Account" title="Settings" subtitle="Account, workspace, integrations, team and data sources." />
 
       <div className="flex-1 overflow-y-auto">

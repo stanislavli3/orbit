@@ -166,7 +166,7 @@ export function DesignReviewPage() {
   };
 
   return (
-    <div className="flex-1 flex flex-col h-full bg-canvas">
+    <div className="flex-1 min-w-0 flex flex-col h-full bg-canvas">
       <PageHeader
         eyebrow={
           <Link to={`/project/${id}`} className="inline-flex items-center gap-1 hover:text-ink">

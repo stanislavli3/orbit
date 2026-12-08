@@ -12,6 +12,8 @@ import { BomLivePanel } from './BomLivePanel';
 import { BomResultsPanel } from './BomResultsPanel';
 import { BomEmailPanel } from './BomEmailPanel';
 import { EngineeringProfileCard } from './EngineeringProfileCard';
+import { SourcingContextCard } from './SourcingContextCard';
+import { ProjectPartsLists } from './ProjectPartsLists';
 import { ConnectedSourcesPanel } from './ConnectedSourcesPanel';
 import { computeAnalyticsSummary, formatCurrency } from './BomAnalyticsDeck';
 import { Btn, Empty, PageHeader, Pill, type Tone } from './shell/kit';
@@ -999,12 +1001,12 @@ export function ProjectDetailPage() {
   ];
 
   return (
-    <div className="flex-1 flex flex-col h-full overflow-hidden bg-canvas">
+    <div className="flex-1 min-w-0 flex flex-col h-full overflow-hidden bg-canvas">
       {/* Hidden file input — vault (CAD files) */}
       <input
         ref={fileInputRef}
         type="file"
-        accept=".step,.stp,.pdf,.dwg,.dxf,.iges,.igs,.m,.mat"
+        accept=".step,.stp,.pdf,.dwg,.dxf,.iges,.igs,.m,.mat,.stl"
         className="hidden"
         onChange={handleFileChange}
       />
@@ -1198,6 +1200,9 @@ export function ProjectDetailPage() {
       {/* Content */}
       <div className="flex-1 overflow-auto">
         <div className="max-w-[1400px] mx-auto px-8 py-6">
+          {id && <ProjectPartsLists projectId={id} />}
+          {project && <SourcingContextCard project={project} />}
+
           {/* BOM Analytics CTA */}
           {(() => {
             const bannerRun = activeBomRun ?? selectedBomRun ?? bomRuns.find((r) => r.status === 'completed') ?? bomRuns[0] ?? null;

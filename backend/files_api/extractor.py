@@ -156,4 +156,10 @@ def extract_metadata(file_name: str, file_bytes: bytes) -> dict:
         return _error_result(f"Malformed MATLAB file: {exc}")
     if ext == "pdf":
         return _extract_pdf_text(file_bytes)
+    if ext == "stl":
+        from .stl import StlParseError, parse_stl
+        try:
+            return parse_stl(file_bytes)
+        except StlParseError as exc:
+            return _error_result(f"Malformed STL file: {exc}")
     return extract_step_header(file_bytes)

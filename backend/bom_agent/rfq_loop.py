@@ -202,7 +202,8 @@ def commit_quote(rfq: RfqDraft, parsed: dict) -> Quote:
         unit_price=unit_price,
         quantity=parsed.get("moq") or rfq.quantity,
         lead_time_days=int(lead) if lead not in (None, "") else None,
-        source=f"RFQ #{rfq.pk} email thread {rfq.gmail_thread_id}"[:300],
+        source=(f"RFQ #{rfq.pk} email thread {rfq.gmail_thread_id}" if rfq.gmail_thread_id
+                else f"RFQ #{rfq.pk}, logged by the buyer")[:300],
     )
     rfq.parsed_reply = {**rfq.parsed_reply, **parsed}
     rfq.quote = quote
@@ -213,6 +214,18 @@ def commit_quote(rfq: RfqDraft, parsed: dict) -> Quote:
     rfq.bom_row.sourcing_status = "sourced"
     rfq.bom_row.save(update_fields=["sourcing_status"])
     return quote
+
+
+def _decline(rfq: RfqDraft) -> None:
+    """Drop this supplier for the line and suggest who to try next (unsaved)."""
+    name = rfq.supplier_name or rfq.supplier_email
+    if name and name not in rfq.excluded_suppliers:
+        rfq.excluded_suppliers = [*rfq.excluded_suppliers, name]
+    rfq.status = "declined"
+    rfq.next_suppliers = _excluded_shortlist(rfq)
+    if rfq.bom_row.sourcing_status != "sourced":
+        rfq.bom_row.sourcing_status = ""
+        rfq.bom_row.save(update_fields=["sourcing_status"])
 
 
 def apply_reply(rfq: RfqDraft, text: str, message_id: str = "") -> RfqDraft:
@@ -230,14 +243,7 @@ def apply_reply(rfq: RfqDraft, text: str, message_id: str = "") -> RfqDraft:
         commit_quote(rfq, parsed)
         return rfq
     if intent == "decline":
-        name = rfq.supplier_name or rfq.supplier_email
-        if name and name not in rfq.excluded_suppliers:
-            rfq.excluded_suppliers = [*rfq.excluded_suppliers, name]
-        rfq.status = "declined"
-        rfq.next_suppliers = _excluded_shortlist(rfq)
-        if rfq.bom_row.sourcing_status != "sourced":
-            rfq.bom_row.sourcing_status = ""
-            rfq.bom_row.save(update_fields=["sourcing_status"])
+        _decline(rfq)
     elif intent == "info_request":
         rfq.status = "info_requested"
         rfq.needs_attention = True
@@ -262,6 +268,51 @@ def review_rfq(rfq: RfqDraft, action: str, overrides: dict | None = None) -> Rfq
         rfq.save()
     else:
         raise ValueError("action must be 'accept' or 'reject'.")
+    return rfq
+
+
+# ── Buyer-tracked status: the buyer sends from their own mail and clicks ──────
+
+MARKABLE = {
+    "requested": SENDABLE,                        # buyer sent the drafted email
+    "quoted": SENDABLE | OPEN_THREAD | {"needs_review"},
+    "declined": SENDABLE | OPEN_THREAD | {"needs_review"},
+    "draft": OPEN_THREAD | {"declined", "needs_review"},  # undo
+}
+
+
+def mark_rfq(rfq: RfqDraft, action: str, data: dict | None = None) -> RfqDraft:
+    """One click from the buyer: requested | quoted (unit_price, lead_time_days?, moq?) | declined | draft."""
+    if action not in MARKABLE:
+        raise ValueError(f"action must be one of: {', '.join(MARKABLE)}.")
+    if rfq.status not in MARKABLE[action]:
+        raise ValueError(f"Can't mark a request that is {rfq.get_status_display().lower()} as {action}.")
+    if action == "quoted" and not (rfq.supplier_name or rfq.supplier_email):
+        raise ValueError("Add the supplier's name before logging their quote.")
+    data = data or {}
+    row = rfq.bom_row
+    rfq.needs_attention, rfq.attention_reason = False, ""
+    if action == "requested":
+        rfq.status, rfq.sent_at, rfq.send_error = "sent", timezone.now(), ""
+        rfq.save()
+        if row.sourcing_status != "sourced":
+            row.sourcing_status = "rfq_sent"
+            row.save(update_fields=["sourcing_status"])
+    elif action == "quoted":
+        rfq.replied_at = rfq.replied_at or timezone.now()
+        fields = {k: data.get(k) for k in ("unit_price", "lead_time_days", "moq", "notes") if data.get(k) not in (None, "")}
+        commit_quote(rfq, {"intent": "quote", **fields, "logged_by_buyer": True})
+    elif action == "declined":
+        rfq.replied_at = rfq.replied_at or timezone.now()
+        _decline(rfq)
+        rfq.save()
+    else:
+        rfq.status, rfq.sent_at, rfq.replied_at = "draft", None, None
+        rfq.save()
+        still_open = row.rfq_drafts.exclude(pk=rfq.pk).filter(status__in=OPEN_THREAD).exists()
+        if row.sourcing_status == "rfq_sent" and not still_open:
+            row.sourcing_status = ""
+            row.save(update_fields=["sourcing_status"])
     return rfq
 
 

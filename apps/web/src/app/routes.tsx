@@ -23,6 +23,8 @@ import { SsoCallbackPage } from './components/SsoCallbackPage';
 import { HomePage } from './components/HomePage';
 import { PartMemoryPage } from './components/PartMemoryPage';
 import { QuoteCheckPage } from './components/QuoteCheckPage';
+import { BomListPage } from './components/BomListPage';
+import { RfqsPage } from './components/RfqsPage';
 
 function AssistantWrapper() {
   const [searchParams] = useSearchParams();
@@ -58,6 +60,9 @@ export const router = createBrowserRouter([
       { path: 'bom', Component: BomAgentPage },
       { path: 'bom/:id', Component: BomRunPage },
       { path: 'bom/:id/analytics', Component: BomAnalyticsPage },
+      { path: 'boms', element: <BomListPage mode="engineering" /> },
+      { path: 'purchasing', element: <BomListPage mode="purchasing" /> },
+      { path: 'rfqs', Component: RfqsPage },
       { path: 'boms/:id', Component: BomReviewPage },
       { path: 'boms/:id/quote-check', Component: QuoteCheckPage },
       { path: 'parts', Component: PartMemoryPage },

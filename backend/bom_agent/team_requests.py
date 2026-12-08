@@ -5,6 +5,7 @@ from datetime import timedelta
 import anthropic
 from django.utils import timezone
 
+from core.llm import MODEL, NO_THINKING, response_text
 from core.usage import tracked_create
 
 from .models import BomLineItem, TeamContact, TeamRequest
@@ -168,11 +169,12 @@ Requirements:
         response = tracked_create(
             _client(), path="agent", operation="team_request_email", user=getattr(run, "created_by", None),
             target=f"bom_run:{getattr(run, 'pk', '')}",
-            model="claude-haiku-4-5-20251001",
+            model=MODEL,
             max_tokens=500,
             messages=[{"role": "user", "content": prompt}],
+            **NO_THINKING,
         )
-        payload = json.loads(response.content[0].text.strip())
+        payload = json.loads(response_text(response))
         subject = str(payload.get("subject", "")).strip()
         body = str(payload.get("body", "")).strip()
         if subject and body:
@@ -211,11 +213,12 @@ Return JSON with:
         try:
             response = tracked_create(
                 _client(), path="agent", operation="team_reply_parse", target=f"team_request:{team_request.pk}",
-                model="claude-haiku-4-5-20251001",
+                model=MODEL,
                 max_tokens=300,
                 messages=[{"role": "user", "content": prompt}],
+                **NO_THINKING,
             )
-            payload = json.loads(response.content[0].text.strip())
+            payload = json.loads(response_text(response))
             if "value" in payload:
                 return payload
         except Exception:

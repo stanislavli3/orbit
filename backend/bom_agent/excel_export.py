@@ -4,7 +4,6 @@ import re
 from decimal import Decimal
 
 from openpyxl import Workbook
-from openpyxl.formatting.rule import FormulaRule
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 
 from files_api.s3_service import upload_bytes_to_s3
@@ -24,6 +23,11 @@ THIN_BORDER = Border(
 GREEN_FILL = PatternFill("solid", fgColor="FFC6EFCE")
 AMBER_FILL = PatternFill("solid", fgColor="FFFCE4D6")
 FLAG_FILL = PatternFill("solid", fgColor="FFFDE9D9")
+SECTION_FILL = PatternFill("solid", fgColor="FFDDEBF7")
+LINK_FONT = Font(name="Calibri", size=11, color="FF0563C1", underline="single")
+MONEY = '$#,##0.00'
+# Sub-dollar per-part costs (resin, filament) need a third decimal to be readable.
+PER_PART_MONEY = '[<1]$0.000;$#,##0.00'
 
 
 def _stringify(value) -> str:
@@ -40,20 +44,48 @@ def _safe_decimal(value) -> Decimal | None:
     return Decimal(str(value))
 
 
-def _best_quote(item):
+def pack_size(quote) -> int:
+    """Parts one priced unit makes: >1 for print material (spool, bottle), else 1."""
+    return quote.parts_per_pack if quote.parts_per_pack and quote.parts_per_pack > 1 else 1
+
+
+def per_part(quote, price=None) -> Decimal:
+    if price is None:
+        price = quote.unit_price
+    return _safe_decimal(price) / pack_size(quote)
+
+
+def best_quote(item):
+    """Cheapest per part (landed, then list price), then shortest lead time.
+
+    Same ranking as the results table in the app (apps/web/.../quoteCost.ts).
+    """
     quotes = list(item.quotes.all())
     if not quotes:
         return None
     return min(
         quotes,
         key=lambda quote: (
-            _safe_decimal(quote.landed_cost_usd)
-            if quote.landed_cost_usd is not None
-            else _safe_decimal(quote.unit_price),
-            _safe_decimal(quote.unit_price),
+            per_part(quote, quote.landed_cost_usd if quote.landed_cost_usd is not None else quote.unit_price),
+            per_part(quote),
             quote.lead_time_days,
         ),
     )
+
+
+def _quote_summary(quote) -> str:
+    if pack_size(quote) > 1:
+        price = f"${quote.unit_price} pack of {pack_size(quote):,} parts (${per_part(quote):.3f}/part)"
+    else:
+        price = f"${quote.unit_price}/unit"
+    return f"{quote.supplier_name}: {price}, MOQ {quote.moq}, {quote.lead_time_days}d lead"
+
+
+def _link_cell(cell, url: str) -> None:
+    if url and re.match(r"^https?://", url, re.IGNORECASE):
+        cell.value = url
+        cell.hyperlink = url
+        cell.font = LINK_FONT
 
 
 def _extract_country(notes: str) -> str:
@@ -133,22 +165,28 @@ def _style_sheet(sheet) -> None:
 def _append_summary_sheet(workbook, run, items) -> None:
     sheet = workbook.active
     sheet.title = "BOM Summary"
+    # Same columns as the results table in the app. Price is what one listing
+    # costs (a whole spool/bottle for print material); cost per part and the
+    # extended cost (whole packs to buy) are live formulas off it.
     headers = [
         "#",
         "Part Name",
         "Part Number",
         "Material",
         "Qty",
-        "Unit Cost (Best)",
+        "Best Supplier",
+        "Price",
+        "Parts per Pack",
+        "Best Cost / Part",
         "Extended Cost",
-        "Supplier",
-        "Lead Time",
+        "Lead Time (days)",
         "Status",
+        "Buy / Contact Link",
     ]
     sheet.append(headers)
 
     for idx, item in enumerate(items, start=1):
-        quote = _best_quote(item)
+        quote = best_quote(item)
         row = sheet.max_row + 1
         sheet.append(
             [
@@ -157,25 +195,30 @@ def _append_summary_sheet(workbook, run, items) -> None:
                 item.part_number,
                 item.material_spec,
                 item.quantity,
+                quote.supplier_name if quote else "No quotes captured",
                 float(quote.unit_price) if quote else None,
-                f"=E{row}*F{row}",
-                quote.supplier_name if quote else "",
+                pack_size(quote) if quote else None,
+                f"=G{row}/H{row}" if quote else None,
+                f"=ROUNDUP(E{row}/H{row},0)*G{row}" if quote else None,
                 quote.lead_time_days if quote else "",
                 item.status,
+                "",
             ]
         )
+        if quote:
+            _link_cell(sheet[f"M{row}"], quote.source_url)
 
     total_row = max(2, sheet.max_row + 1)
-    sheet[f"F{total_row}"] = "Total"
-    sheet[f"F{total_row}"].font = TITLE_FONT
+    sheet[f"I{total_row}"] = "Total"
+    sheet[f"I{total_row}"].font = TITLE_FONT
     end_row = max(2, total_row - 1)
-    sheet[f"G{total_row}"] = f"=SUM(G2:G{end_row})"
-    sheet[f"G{total_row}"].number_format = '$#,##0.00'
+    sheet[f"J{total_row}"] = f"=SUM(J2:J{end_row})"
     sheet.freeze_panes = "A2"
 
-    for row in sheet.iter_rows(min_row=2, max_row=total_row, min_col=6, max_col=7):
-        for cell in row:
-            cell.number_format = '$#,##0.00'
+    for row in range(2, total_row + 1):
+        sheet[f"G{row}"].number_format = MONEY
+        sheet[f"I{row}"].number_format = PER_PART_MONEY
+        sheet[f"J{row}"].number_format = MONEY
 
     _set_widths(
         sheet,
@@ -184,98 +227,104 @@ def _append_summary_sheet(workbook, run, items) -> None:
             "B": 28,
             "C": 18,
             "D": 24,
-            "E": 10,
-            "F": 16,
-            "G": 16,
-            "H": 22,
-            "I": 14,
-            "J": 16,
+            "E": 8,
+            "F": 30,
+            "G": 12,
+            "H": 14,
+            "I": 16,
+            "J": 15,
+            "K": 16,
+            "L": 14,
+            "M": 50,
         },
     )
     _style_sheet(sheet)
 
 
 def _append_supplier_sheet(workbook, run, items) -> None:
+    """One section per part, laid out like the app's expanded supplier comparison.
+
+    Quotes are sorted cheapest per part first; the best one is highlighted green
+    and the longest lead time amber.
+    """
     sheet = workbook.create_sheet("Supplier Comparison")
     headers = [
-        "Part Name",
-        "Part Number",
         "Supplier",
-        "Unit Price",
+        "AVL",
+        "Price",
+        "Parts per Pack",
+        "Per Part",
         "MOQ",
-        "Lead Time",
-        "Tooling/NRE",
-        "Certifications",
+        "Lead Time (days)",
+        "Tooling Cost",
         "Notes",
-        "Source URL",
+        "Buy / Contact Link",
     ]
     sheet.append(headers)
+    last_col = "J"
 
     for item in items:
-        item_quotes = sorted(
-            item.quotes.all(),
-            key=lambda quote: (_safe_decimal(quote.unit_price), quote.lead_time_days),
-        )
+        section_row = sheet.max_row + 1
+        title = item.part_name
+        if item.part_number:
+            title += f" ({item.part_number})"
+        title += f" · Qty {item.quantity}"
+        summary = (run.results_json or {}).get(f"item_{item.id}", {}).get("summary", "")
+        if summary:
+            title += f" — {summary}"
+        sheet.append([title])
+        sheet.merge_cells(f"A{section_row}:{last_col}{section_row}")
+        sheet[f"A{section_row}"].font = TITLE_FONT
+        for cell in sheet[section_row]:
+            cell.fill = SECTION_FILL
+
+        item_quotes = sorted(item.quotes.all(), key=lambda quote: (per_part(quote), quote.lead_time_days))
         if not item_quotes:
-            sheet.append([item.part_name, item.part_number, "No quotes captured", None, None, None, None, "Not captured", "", ""])
+            sheet.append(["No supplier quotes captured for this part."])
             continue
 
-        compliance_inputs = _stringify(run.inputs_json.get("compliance", ""))
-        certifications = compliance_inputs or "Not captured"
-        for quote in item_quotes:
+        longest_lead = max(quote.lead_time_days for quote in item_quotes)
+        for position, quote in enumerate(item_quotes):
+            row = sheet.max_row + 1
             sheet.append(
                 [
-                    item.part_name,
-                    item.part_number,
                     quote.supplier_name,
+                    "AVL" if quote.is_avl else "Non-AVL",
                     float(quote.unit_price),
+                    pack_size(quote),
+                    f"=C{row}/D{row}",
                     quote.moq,
                     quote.lead_time_days,
                     float(quote.tooling_cost),
-                    certifications,
                     quote.notes,
-                    quote.source_url,
+                    "",
                 ]
             )
+            _link_cell(sheet[f"J{row}"], quote.source_url)
+            sheet[f"C{row}"].number_format = MONEY
+            sheet[f"E{row}"].number_format = PER_PART_MONEY
+            sheet[f"H{row}"].number_format = MONEY
+            if position == 0:
+                sheet[f"E{row}"].fill = GREEN_FILL
+            if len(item_quotes) > 1 and quote.lead_time_days == longest_lead:
+                sheet[f"G{row}"].fill = AMBER_FILL
+            if not quote.is_avl:
+                sheet[f"B{row}"].fill = FLAG_FILL
 
     sheet.freeze_panes = "A2"
-    max_row = sheet.max_row
-    if max_row >= 2:
-        best_price_formula = (
-            f'$D2=MINIFS($D$2:$D${max_row},$A$2:$A${max_row},$A2,$B$2:$B${max_row},$B2)'
-        )
-        longest_lead_formula = (
-            f'$F2=MAXIFS($F$2:$F${max_row},$A$2:$A${max_row},$A2,$B$2:$B${max_row},$B2)'
-        )
-        sheet.conditional_formatting.add(
-            f"D2:D{max_row}",
-            FormulaRule(formula=[best_price_formula], fill=GREEN_FILL),
-        )
-        sheet.conditional_formatting.add(
-            f"F2:F{max_row}",
-            FormulaRule(formula=[longest_lead_formula], fill=AMBER_FILL),
-        )
-
-    for row in sheet.iter_rows(min_row=2, max_row=max_row, min_col=4, max_col=4):
-        for cell in row:
-            cell.number_format = '$#,##0.00'
-    for row in sheet.iter_rows(min_row=2, max_row=max_row, min_col=7, max_col=7):
-        for cell in row:
-            cell.number_format = '$#,##0.00'
-
     _set_widths(
         sheet,
         {
-            "A": 28,
-            "B": 18,
-            "C": 24,
+            "A": 40,
+            "B": 10,
+            "C": 12,
             "D": 14,
-            "E": 10,
-            "F": 12,
-            "G": 14,
-            "H": 22,
-            "I": 40,
-            "J": 40,
+            "E": 12,
+            "F": 8,
+            "G": 16,
+            "H": 13,
+            "I": 70,
+            "J": 50,
         },
     )
     _style_sheet(sheet)
@@ -424,7 +473,7 @@ def _append_research_log_sheet(workbook, run, items) -> None:
                     run.completed_at.isoformat() if run.completed_at else "",
                     item.part_name,
                     "data_point",
-                    f"{quote.supplier_name}: ${quote.unit_price}/unit, MOQ {quote.moq}, {quote.lead_time_days}d lead",
+                    _quote_summary(quote),
                     quote.source_url,
                     confidence,
                     quote.notes,
@@ -443,7 +492,6 @@ def _append_risk_sheet(workbook, run, items) -> None:
         "Part Number",
         "Single-Source",
         "Long Lead Time",
-        "Compliance Gap",
         "Geographic Concentration",
         "Deadline Risk",
         "Summary",
@@ -463,19 +511,18 @@ def _append_risk_sheet(workbook, run, items) -> None:
             item.part_number,
             _flag_text("single-source" in risk_flags),
             _flag_text("long-lead-time" in risk_flags),
-            _flag_text("compliance-gap" in risk_flags),
             _flag_text("geographic-concentration" in risk_flags),
             _flag_text(deadline_risk),
             results_section.get("risk_summary", ""),
         ]
         sheet.append(row)
         current_row = sheet.max_row
-        for column in ("C", "D", "E", "F", "G"):
+        for column in ("C", "D", "E", "F"):
             if sheet[f"{column}{current_row}"].value == "Flagged":
                 sheet[f"{column}{current_row}"].fill = FLAG_FILL
 
     sheet.freeze_panes = "A2"
-    _set_widths(sheet, {"A": 28, "B": 18, "C": 16, "D": 16, "E": 16, "F": 24, "G": 16, "H": 44})
+    _set_widths(sheet, {"A": 28, "B": 18, "C": 16, "D": 16, "E": 24, "F": 16, "G": 44})
     _style_sheet(sheet)
 
 
@@ -501,9 +548,9 @@ def render_bom_workbook(run) -> bytes:
     return buffer.getvalue()
 
 
-def upload_bom_workbook(run) -> str:
+def upload_bom_workbook(run, key: str | None = None) -> str:
     workbook_bytes = render_bom_workbook(run)
-    key = f"bom-reports/{run.project_id}/run-{run.id}/bom-research-run-{run.id}.xlsx"
+    key = key or f"bom-reports/{run.project_id}/run-{run.id}/bom-research-run-{run.id}.xlsx"
     upload_bytes_to_s3(
         workbook_bytes,
         key,

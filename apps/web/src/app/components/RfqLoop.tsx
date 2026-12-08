@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, CheckCircle2, Loader2, Mail, RefreshCw } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Loader2, Mail, Send, Undo2, XCircle } from 'lucide-react';
 import { useApiClient } from '../../api/client';
 import type { RfqDraft, RfqStatus } from '../../api/types';
 import { Btn, Panel, Pill, money, type Tone } from './shell/kit';
@@ -8,23 +8,23 @@ import { Btn, Panel, Pill, money, type Tone } from './shell/kit';
 const STATUS_LABEL: Record<RfqStatus, string> = {
   draft: 'Draft',
   final: 'Final',
-  sent: 'Sent — awaiting reply',
-  send_failed: 'Send failed',
+  sent: 'Requested — awaiting reply',
+  send_failed: 'Draft',
   needs_review: 'Needs review',
   quoted: 'Quoted',
   declined: 'Declined',
   info_requested: 'Info requested',
-  escalated: 'Escalated',
+  escalated: 'No reply yet',
 };
 
-const STATUS_TONE: Record<RfqStatus, Tone> = {
+export const STATUS_TONE: Record<RfqStatus, Tone> = {
   draft: 'neutral',
   final: 'neutral',
   sent: 'brand',
-  send_failed: 'negative',
+  send_failed: 'neutral', // shown as a plain draft now that Orbit doesn't send
   needs_review: 'warn',
   quoted: 'positive',
-  declined: 'neutral',
+  declined: 'negative',
   info_requested: 'warn',
   escalated: 'warn',
 };
@@ -48,7 +48,7 @@ function useRfqAction(onChange: (rfq: RfqDraft) => void) {
       const res = await apiFetch(path, { method: 'POST', body: body ? JSON.stringify(body) : undefined });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        // A failed Gmail send still returns the record, so the error state shows on the card.
+        // Some errors still return the record, so its state shows on the card.
         if (data.rfq) onChange(data.rfq as RfqDraft);
         throw new Error(data.detail ?? 'Request failed.');
       }
@@ -59,17 +59,26 @@ function useRfqAction(onChange: (rfq: RfqDraft) => void) {
   });
 }
 
-/** SCRUM-33/34/35: send the RFQ from Gmail and follow the supplier thread. */
+const NOT_SENT: RfqStatus[] = ['draft', 'final', 'send_failed'];
+const OPEN: RfqStatus[] = ['sent', 'escalated', 'info_requested'];
+
+/**
+ * Where this request stands. The buyer sends the drafted email from their own mail
+ * and records each step with one click; Orbit never emails the supplier.
+ */
 export function RfqLoopPanel({ rfq, onChange }: { rfq: RfqDraft; onChange: (rfq: RfqDraft) => void }) {
   const action = useRfqAction(onChange);
-  const [kind, setKind] = useState('quote');
-  const canSend = ['draft', 'final', 'send_failed'].includes(rfq.status);
-  const threadOpen = ['sent', 'escalated', 'info_requested'].includes(rfq.status);
+  const [logging, setLogging] = useState(false);
+  const mark = (to: 'requested' | 'declined' | 'draft') =>
+    action.mutate({ path: `/api/bom/rfqs/${rfq.id}/mark/`, body: { action: to } });
+  const notSent = NOT_SENT.includes(rfq.status);
+  const canLog = notSent || OPEN.includes(rfq.status);
+  const canUndo = [...OPEN, 'declined', 'needs_review'].includes(rfq.status);
   const p = rfq.parsed_reply;
 
   return (
     <Panel
-      eyebrow="Supplier email"
+      eyebrow="Quote status"
       title={
         <span className="inline-flex items-center gap-1.5">
           <Mail className="size-3.5 text-ink-3" />
@@ -88,24 +97,23 @@ export function RfqLoopPanel({ rfq, onChange }: { rfq: RfqDraft; onChange: (rfq:
       }
       bodyClassName="p-4 space-y-3"
     >
-      {rfq.send_error && (
-        <p className="text-[12.5px] text-negative bg-negative-soft border border-negative-line rounded-md px-3 py-2">
-          Gmail send failed: {rfq.send_error}
-        </p>
-      )}
       {rfq.needs_attention && (
         <p className="text-[12.5px] text-warn bg-warn-soft border border-warn-line rounded-md px-3 py-2 flex gap-2">
           <AlertTriangle className="size-3.5 mt-0.5 shrink-0" /> {rfq.attention_reason}
         </p>
       )}
-      {rfq.gmail_thread_id && (
-        <p className="text-[12px] text-ink-3">
-          Gmail thread <span className="font-mono text-[11.5px]">{rfq.gmail_thread_id}</span>
-          {rfq.sent_at && <span className="num"> · sent {new Date(rfq.sent_at).toLocaleString()}</span>}
-        </p>
+      {rfq.sent_at && !notSent && (
+        <p className="text-[12px] text-ink-3 num">Requested {new Date(rfq.sent_at).toLocaleString()}</p>
+      )}
+      {rfq.status === 'quoted' && (
+        <dl className="flex flex-wrap gap-x-6 gap-y-1 text-[12px]">
+          <div className="flex gap-1.5"><dt className="text-ink-3">Quoted price</dt><dd className="num font-medium text-ink">{p.unit_price != null ? money(p.unit_price, { cents: true }) : '?'}</dd></div>
+          <div className="flex gap-1.5"><dt className="text-ink-3">Lead time</dt><dd className="num text-ink">{p.lead_time_days ?? '?'} days</dd></div>
+          <div className="flex gap-1.5"><dt className="text-ink-3">Min quantity</dt><dd className="num text-ink">{p.moq ?? '?'}</dd></div>
+        </dl>
       )}
 
-      {rfq.reply_text && (
+      {rfq.reply_text && rfq.status !== 'quoted' && (
         <div className="space-y-1.5">
           <p className="text-[12px] text-ink-3">
             <span className="eyebrow mr-2">Supplier reply</span>
@@ -117,7 +125,7 @@ export function RfqLoopPanel({ rfq, onChange }: { rfq: RfqDraft; onChange: (rfq:
             <dl className="flex flex-wrap gap-x-6 gap-y-1 text-[12px]">
               <div className="flex gap-1.5"><dt className="text-ink-3">Price</dt><dd className="num font-medium text-ink">{p.unit_price != null ? money(p.unit_price) : '?'}</dd></div>
               <div className="flex gap-1.5"><dt className="text-ink-3">Lead time</dt><dd className="num text-ink">{p.lead_time_days ?? '?'} days</dd></div>
-              <div className="flex gap-1.5"><dt className="text-ink-3">MOQ</dt><dd className="num text-ink">{p.moq ?? '?'}</dd></div>
+              <div className="flex gap-1.5"><dt className="text-ink-3">Min quantity</dt><dd className="num text-ink">{p.moq ?? '?'}</dd></div>
               {p.notes && <div className="text-ink-2">{p.notes}</div>}
             </dl>
           )}
@@ -135,39 +143,74 @@ export function RfqLoopPanel({ rfq, onChange }: { rfq: RfqDraft; onChange: (rfq:
 
       {action.error && <p className="text-[12px] text-negative">{(action.error as Error).message}</p>}
       <div className="flex flex-wrap gap-2 items-center">
-        {canSend && (
-          <Btn
-            variant="primary"
-            onClick={() => action.mutate({ path: `/api/bom/rfqs/${rfq.id}/send/` })}
-            disabled={action.isPending || !rfq.supplier_email}
-            title={rfq.supplier_email ? '' : 'Save a supplier email first'}
-          >
-            {rfq.status === 'send_failed' ? 'Retry send' : 'Approve & send from Gmail'}
+        {notSent && (
+          <Btn size="sm" variant="primary" onClick={() => mark('requested')} disabled={action.isPending}>
+            <Send className="size-3.5" /> Mark requested
+          </Btn>
+        )}
+        {canLog && !logging && (
+          <Btn size="sm" variant={notSent ? 'secondary' : 'primary'} onClick={() => setLogging(true)} disabled={action.isPending}>
+            <CheckCircle2 className="size-3.5" /> Quote received
+          </Btn>
+        )}
+        {canLog && (
+          <Btn size="sm" onClick={() => mark('declined')} disabled={action.isPending}>
+            <XCircle className="size-3.5" /> Supplier declined
           </Btn>
         )}
         {rfq.status === 'needs_review' && <ReviewButtons rfq={rfq} onChange={onChange} />}
-        {rfq.demo_mode && threadOpen && (
-          <span className="flex gap-2 items-center border border-dashed border-line rounded-md px-2 py-1">
-            <span className="eyebrow">Demo</span>
-            <select value={kind} onChange={(e) => setKind(e.target.value)} className={inputCls}>
-              <option value="quote">Clear quote</option>
-              <option value="unclear">Unclear quote (review)</option>
-              <option value="decline">Decline</option>
-              <option value="info">Info request</option>
-            </select>
-            <Btn
-              size="sm"
-              variant="ghost"
-              onClick={() => action.mutate({ path: `/api/bom/rfqs/${rfq.id}/simulate-reply/`, body: { kind } })}
-              disabled={action.isPending}
-            >
-              Simulate supplier reply
-            </Btn>
-          </span>
+        {canUndo && (
+          <Btn size="sm" variant="ghost" onClick={() => mark('draft')} disabled={action.isPending}>
+            <Undo2 className="size-3.5" /> Back to draft
+          </Btn>
         )}
         {action.isPending && <Loader2 className="size-4 animate-spin text-ink-3" />}
       </div>
+      {logging && canLog && (
+        <LogQuote
+          rfq={rfq}
+          onDone={(r) => {
+            setLogging(false);
+            onChange(r);
+          }}
+          onCancel={() => setLogging(false)}
+        />
+      )}
     </Panel>
+  );
+}
+
+/** The supplier's answer, typed in by the buyer: saved to part history and the line marked sourced. */
+function LogQuote({ rfq, onDone, onCancel }: { rfq: RfqDraft; onDone: (rfq: RfqDraft) => void; onCancel: () => void }) {
+  const action = useRfqAction(onDone);
+  const [price, setPrice] = useState('');
+  const [lead, setLead] = useState('');
+  const [moq, setMoq] = useState('');
+  const input = `${inputCls} w-28 num`;
+  return (
+    <div className="flex flex-wrap gap-2 items-center rounded-md border border-line bg-canvas px-3 py-2">
+      <span className="eyebrow">Their quote</span>
+      <input className={input} value={price} onChange={(e) => setPrice(e.target.value)} placeholder="Unit price $" />
+      <input className={input} value={lead} onChange={(e) => setLead(e.target.value)} placeholder="Lead days" />
+      <input className={input} value={moq} onChange={(e) => setMoq(e.target.value)} placeholder="Min quantity" />
+      <Btn
+        size="sm"
+        variant="primary"
+        disabled={action.isPending || !price.trim()}
+        onClick={() =>
+          action.mutate({
+            path: `/api/bom/rfqs/${rfq.id}/mark/`,
+            body: { action: 'quoted', unit_price: price.trim(), lead_time_days: lead ? Number(lead) : null, moq: moq ? Number(moq) : null },
+          })
+        }
+      >
+        Save quote
+      </Btn>
+      <Btn size="sm" variant="ghost" onClick={onCancel}>
+        Cancel
+      </Btn>
+      {action.error && <span className="text-[12px] text-negative">{(action.error as Error).message}</span>}
+    </div>
   );
 }
 
@@ -182,7 +225,7 @@ function ReviewButtons({ rfq, onChange }: { rfq: RfqDraft; onChange: (rfq: RfqDr
     <span className="flex flex-wrap gap-2 items-center">
       <input className={input} value={price} onChange={(e) => setPrice(e.target.value)} placeholder="Price" />
       <input className={input} value={lead} onChange={(e) => setLead(e.target.value)} placeholder="Lead days" />
-      <input className={input} value={moq} onChange={(e) => setMoq(e.target.value)} placeholder="MOQ" />
+      <input className={input} value={moq} onChange={(e) => setMoq(e.target.value)} placeholder="Min quantity" />
       <Btn
         size="sm"
         variant="primary"
@@ -243,36 +286,22 @@ export function RfqReviewQueue() {
   );
 }
 
-/** Every RFQ for this BOM, so thread state survives a reload. */
-export function RfqList({ bomId, onOpen }: { bomId: number; onOpen: (rfq: RfqDraft) => void }) {
+/** Every RFQ for this BOM (or all of them), so thread state survives a reload. */
+export function RfqList({ bomId, onOpen }: { bomId?: number; onOpen: (rfq: RfqDraft) => void }) {
   const apiFetch = useApiClient();
-  const qc = useQueryClient();
   const { data = [] } = useQuery<RfqDraft[]>({
-    queryKey: ['rfqs', 'bom', bomId],
+    queryKey: ['rfqs', 'bom', bomId ?? 'all'],
     queryFn: async () => {
-      const res = await apiFetch(`/api/bom/rfqs/?bom=${bomId}`);
+      const res = await apiFetch(bomId ? `/api/bom/rfqs/?bom=${bomId}` : '/api/bom/rfqs/');
       if (!res.ok) throw new Error('Could not load RFQs.');
       return res.json();
     },
   });
-  const poll = useMutation({
-    mutationFn: async () => {
-      const res = await apiFetch('/api/bom/rfqs/poll/', { method: 'POST' });
-      if (!res.ok) throw new Error('Could not check Gmail for replies.');
-    },
-    onSettled: () => qc.invalidateQueries({ queryKey: ['rfqs'] }),
-  });
   if (!data.length) return null;
   return (
     <Panel
-      title="RFQs for this BOM"
-      actions={
-        <Btn size="sm" onClick={() => poll.mutate()} disabled={poll.isPending}>
-          <RefreshCw className={`size-3.5 ${poll.isPending ? 'animate-spin' : ''}`} /> Check for replies
-        </Btn>
-      }
+      title={bomId ? 'RFQs for this parts list' : 'All RFQs'}
     >
-      {poll.error && <p className="px-4 pt-3 text-[12px] text-negative">{(poll.error as Error).message}</p>}
       <table className="w-full text-[12.5px]">
         <thead className="bg-canvas">
           <tr className="h-8 text-left">
@@ -289,6 +318,7 @@ export function RfqList({ bomId, onOpen }: { bomId: number; onOpen: (rfq: RfqDra
                 <button onClick={() => onOpen(rfq)} className="text-ink font-medium hover:text-brand">
                   <span className="num">RFQ #{rfq.id}</span> · {rfq.part_number || 'part'}
                 </button>
+                {!bomId && <span className="ml-2 text-[11.5px] text-ink-4">{rfq.bom_reference}</span>}
               </td>
               <td className="px-3 text-ink-2">{rfq.supplier_name || rfq.supplier_email || '—'}</td>
               <td className="px-3"><RfqStatusBadge status={rfq.status} /></td>

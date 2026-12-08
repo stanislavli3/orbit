@@ -74,3 +74,12 @@ Thumbs.db
 # Eval / test outputs (optional; uncomment if you want to ignore)
 # eval/output/
 # eval/golden/actual/
+
+# Local AI-agent context (kept on disk, not shared)
+AGENTS.md
+CLAUDE.md
+CODEAUDIT.md
+tasks/
+
+# Worker runtime files
+.orbit-worker.*

@@ -299,7 +299,7 @@ export function ExtractionRunsPage() {
   const empty = emptyMessages[statusParam] ?? { heading: 'Nothing here', sub: '' };
 
   return (
-    <div className="flex-1 flex flex-col h-full overflow-hidden bg-canvas">
+    <div className="flex-1 min-w-0 flex flex-col h-full overflow-hidden bg-canvas">
       <PageHeader
         eyebrow="Files"
         title="Extraction runs"

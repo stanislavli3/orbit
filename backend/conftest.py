@@ -9,6 +9,14 @@ def _no_https_redirect(settings):
     settings.SECURE_SSL_REDIRECT = False
 
 
+@pytest.fixture(autouse=True)
+def _no_real_claude(monkeypatch):
+    """Tests never call Claude. settings loads backend/.env, so a developer's real
+    ANTHROPIC_API_KEY would otherwise make tests spend money and flake on model
+    output. Tests that need a key set a fake one and mock the client."""
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+
+
 @pytest.fixture
 def api_client():
     return APIClient()

@@ -7,10 +7,24 @@ import json
 import os
 import anthropic
 
+from core.llm import MODEL as _MODEL, NO_THINKING, response_text
 from core.usage import tracked_create
 
 
-_MODEL = "claude-haiku-4-5-20251001"  # fast + cheap for description generation
+def _stl_facts(extraction: dict) -> list[str]:
+    """Measured facts for a 3D-print mesh (empty for any other file)."""
+    mesh = extraction.get("mesh")
+    if extraction.get("format") != "stl" or not mesh:
+        return []
+    size, est = mesh["size_mm"], extraction.get("print_estimate") or {}
+    return [
+        f"- 3D-print mesh (STL), {mesh['triangles']} triangles, "
+        f"{'watertight' if mesh['watertight'] else 'NOT watertight (open edges)'}",
+        f"- Size: {size['x']} x {size['y']} x {size['z']} mm (units assumed mm)",
+        f"- Solid volume: {mesh['volume_cm3']} cm3; surface area: {mesh['surface_area_cm2']} cm2",
+        f"- Print material estimate: ~{est.get('fdm_filament_g')} g PLA filament (FDM) "
+        f"or ~{est.get('resin_ml')} mL resin ({est.get('assumptions', '')})",
+    ]
 
 
 def generate_file_description(
@@ -36,8 +50,12 @@ def generate_file_description(
     units_hint = extraction.get("units_hint") or ""
     confidence = extraction.get("confidence", 0)
 
-    known_facts = []
-    if file_description:
+    known_facts = _stl_facts(extraction)
+    if known_facts:
+        schema = ""  # "STL (binary)" is already said above
+        if file_description:
+            known_facts.append(f'- Name in the STL header: "{file_description}" (often exporter text)')
+    elif file_description:
         known_facts.append(f'- FILE_DESCRIPTION from header: "{file_description}"')
     if schema:
         known_facts.append(f"- STEP schema: {schema}")
@@ -58,7 +76,7 @@ File type: {file_type.upper()}
 Automatically extracted metadata:
 {facts_block}
 
-Write a concise, factual description (2-4 sentences) of what this file likely contains and its key characteristics. Mention the schema, units, and any part information available. If metadata is sparse, describe what is typical for this file type and schema. Do not speculate beyond what the metadata supports. Do not use markdown."""
+Write a concise, factual description (2-4 sentences) of what this file likely contains and its key characteristics. Mention the schema (or, for a 3D-print mesh, the size and print material needed), units, and any part information available. If metadata is sparse, describe what is typical for this file type and schema. Do not speculate beyond what the metadata supports. Do not use markdown."""
 
     try:
         client = anthropic.Anthropic(api_key=api_key)
@@ -67,8 +85,9 @@ Write a concise, factual description (2-4 sentences) of what this file likely co
             model=_MODEL,
             max_tokens=256,
             messages=[{"role": "user", "content": prompt}],
+            **NO_THINKING,
         )
-        return message.content[0].text.strip()
+        return response_text(message)
     except Exception:
         return ""
 
@@ -88,7 +107,7 @@ def generate_engineering_profile(
 
     context_parts = [f"Filename: {file_name}", f"File type: {file_type.upper()}"]
 
-    if extraction.get("file_description"):
+    if extraction.get("file_description") and extraction.get("format") != "stl":
         context_parts.append(f"STEP description: {extraction['file_description']}")
     if extraction.get("schema"):
         context_parts.append(f"STEP schema: {extraction['schema']}")
@@ -117,6 +136,9 @@ def generate_engineering_profile(
     materials = (extraction.get("appearance") or {}).get("materials") or []
     if materials:
         context_parts.append(f"Materials mentioned: {', '.join(materials)}")
+
+    # STL: measured size and volume (use them for dimensions and volume, confidence 0.9)
+    context_parts.extend(line.removeprefix("- ") for line in _stl_facts(extraction))
 
     context = "\n".join(context_parts)
 
@@ -163,8 +185,9 @@ Rules:
             model=_MODEL,
             max_tokens=512,
             messages=[{"role": "user", "content": prompt}],
+            **NO_THINKING,
         )
-        text = message.content[0].text.strip()
+        text = response_text(message)
         if text.startswith("```"):
             parts = text.split("```")
             text = parts[1]

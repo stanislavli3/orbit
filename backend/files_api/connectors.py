@@ -27,7 +27,7 @@ from django.utils.dateparse import parse_datetime
 from .extractor import extract_metadata
 from .models import ConnectedSource, ExtractionResult, UploadedFile
 
-INDEXABLE_EXTENSIONS = {"step", "stp", "pdf", "m", "mat", "iges", "igs"}
+INDEXABLE_EXTENSIONS = {"step", "stp", "pdf", "m", "mat", "iges", "igs", "stl"}
 MAX_INDEX_BYTES = int(os.getenv("CONNECTOR_MAX_FILE_BYTES", 50_000_000))
 MAX_FILES_PER_RUN = 500
 

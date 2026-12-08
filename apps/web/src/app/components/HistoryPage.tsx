@@ -85,7 +85,7 @@ export function HistoryPage() {
   const periodLabel = period ? periodLabels[period] : null;
 
   return (
-    <div className="flex-1 flex flex-col h-full overflow-hidden bg-canvas">
+    <div className="flex-1 min-w-0 flex flex-col h-full overflow-hidden bg-canvas">
       <PageHeader
         eyebrow="Workspace"
         title="History"

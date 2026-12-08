@@ -19,7 +19,7 @@ from bom_agent.tasks import enqueue_bom_extraction
 MAX_UPLOAD_BYTES = int(os.getenv("MAX_UPLOAD_BYTES", 100_000_000))  # 100 MB default
 
 
-VAULT_EXTENSIONS = {"step", "stp", "pdf", "dwg", "dxf", "iges", "igs", "m", "mat"}
+VAULT_EXTENSIONS = {"step", "stp", "pdf", "dwg", "dxf", "iges", "igs", "m", "mat", "stl"}
 LIBRARY_EXTENSIONS = {"xlsx", "csv", "pdf", "docx"}
 
 

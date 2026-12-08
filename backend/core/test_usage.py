@@ -29,6 +29,29 @@ def test_cost_matches_list_prices():
     assert cost_usd("some-unpriced-model", 10, 10) is None
 
 
+def test_haiku_5_5_is_priced():
+    # $0.10 in / $0.50 out per MTok; cache write 1.25x, cache read 0.1x of input
+    assert cost_usd("claude-haiku-5-5", 1_000_000, 1_000_000) == Decimal("0.600000")
+    assert cost_usd("claude-haiku-5-5", 0, 0, 1_000_000, 1_000_000) == Decimal("0.135000")
+
+
+def test_default_model_is_priced():
+    from core.llm import MODEL
+    assert cost_usd(MODEL, 1, 1) is not None
+
+
+def test_response_text_skips_thinking_and_tool_blocks():
+    from core.llm import response_text
+    response = SimpleNamespace(content=[
+        SimpleNamespace(type="thinking", thinking="", signature="sig"),
+        SimpleNamespace(type="text", text=" A bracket"),
+        SimpleNamespace(type="server_tool_use", name="web_search"),
+        SimpleNamespace(type="text", text=" in 6061. "),
+    ])
+    assert response_text(response) == "A bracket in 6061."
+    assert response_text(SimpleNamespace(content=[])) == ""
+
+
 def test_usage_fields_reads_sdk_and_dict_shapes():
     assert usage_fields(fake_response(searches=2))["web_search_requests"] == 2
     assert usage_fields({"usage": {"input_tokens": 5, "output_tokens": 7}})["output_tokens"] == 7
